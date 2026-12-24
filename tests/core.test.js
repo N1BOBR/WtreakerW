@@ -146,6 +146,8 @@ has(say('я заболел'),/Поправляйся[\s\S]*Болеешь 1-й/)
 P.HOOKT='0';liveVer=vm.runInContext('VER',X);clock+=11*6e4;ups=[];X.tick();A.match(hook,/AB-c\/exec\?hook=[0-9a-f]{40}$/);calls=[];X.tick();A(!calls.includes('getUpdates'));
 const hk=(up,k=hook.split('hook=')[1])=>X.doPost({parameter:{hook:k},postData:{contents:JSON.stringify(up)}});sent=[];const u1=msg(id++,'статистика');A.equal(hk(u1),'ok');hk(u1);A.equal(sent.length,1);hk(msg(id++,'статистика'),'0'.repeat(40));A.equal(sent.length,1);
 hookInfo={pending_update_count:2,last_error_date:clock/1000+660};clock+=11*6e4;X.tick();A.equal(hook,'');A(calls.includes('getUpdates'));hookInfo={};liveVer=0;clock=t24}
+// без изменений синхронизация не занимает таблицу
+{const L=X.LockService.getScriptLock;let n=0;X.LockService.getScriptLock=()=>{n++;return L()};const q=post(r2.k,E.emptyState()).state;n=0;post(r2.k,q);post(r2.k,E.emptyState());A.equal(n,0);q.set={...q.set,name:'Аня',u:clock+1};A.equal(post(r2.k,q).state.set.name,'Аня');A.equal(n,1);X.LockService.getScriptLock=L}
 // копии раз в 12 часов
 sheets.length=1;P.COPY='0';const t0=clock;X.tick();X.tick();A.equal(sheets.length,2);A.match(sheets[1].getName(),/^Копия 2026-12-24 \d\d-\d\d$/);clock+=11*36e5;X.tick();A.equal(sheets.length,2);
 for(let i=0;i<16;i++){clock+=12*36e5+1;X.tick()}A.equal(sheets.length,15);

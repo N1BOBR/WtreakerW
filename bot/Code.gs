@@ -197,7 +197,7 @@ function merge(a, b) {
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
 const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17, sent: 18, tasks: 19, pend: 20 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
-const VER = 9; // номер версии: поменяй его, когда меняешь код бота
+const VER = 10; // номер версии: поменяй его, когда меняешь код бота
 const props = () => PropertiesService.getScriptProperties();
 let sheet_, token_; // Google обнуляет их при каждом запуске
 const sheet = () => sheet_ || (sheet_ = SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0]);
@@ -255,7 +255,9 @@ function writeState(row, s) {
 function locked(f) { const l = LockService.getScriptLock(); l.waitLock(20000); try { const r = f(); SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); } }
 function rowsAll() { const sh = sheet(), n = sh.getLastRow(); return n ? sh.getRange(1, 1, n, COL.pend + 1).getValues().map(r => r.map(String)) : []; }
 const stateOf = r => { const t = r.slice(COL.state, COL.state + PARTS).join(''); return Object.assign(emptyState(), t ? JSON.parse(t) : {}); };
-function change(chat, f) { return locked(() => { const R = rowsAll(), i = R.findIndex(u => u[COL.chat] === String(chat)); if (i < 0) return null; const s = stateOf(R[i]); f(s); writeState(i + 1, s); return s; }); }
+// Одинаковы ли данные, порядок полей не важен
+const flat = v => v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(flat) + ']' : '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + flat(v[k])) + '}') : JSON.stringify(v), same = (a, b) => flat(a) === flat(b);
+function change(chat, f) { return locked(() => { const R = rowsAll(), i = R.findIndex(u => u[COL.chat] === String(chat)); if (i < 0) return null; const s = stateOf(R[i]), was = flat(s); f(s); if (flat(s) !== was) writeState(i + 1, s); return s; }); }
 
 // --- Вход по имени и паролю. Пароль хранится только в виде хеша с солью и секретом из свойств скрипта ---
 const hex = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
@@ -306,11 +308,15 @@ function doPost(e) {
     if (q.op === 'ver') out = { ver: VER, fast: props().getProperty('HOOKON') === '1' };
     else if (q.op) out = locked(() => auth(q));
     else if (!/^k[0-9a-f]{32}$/.test(q.k || '') || !q.state || typeof q.state !== 'object') out = { err: 'bad' };
-    else out = locked(() => {
-      const all = users(), row = all.findIndex(u => u[COL.key] === q.k) + 1; if (!row) return { err: 'nokey' };
-      const s = merge(readState(row), q.state); writeState(row, s);
-      return { state: s, login: accounts()[row - 1][0], tg: !!all[row - 1][COL.chat] };
-    });
+    else {
+      // Сначала без очереди: сайт спрашивает раз в минуту, и чаще всего ничего не изменилось
+      const find = () => { const R = rowsAll(), i = R.findIndex(u => u[COL.key] === q.k); return i < 0 ? null : { row: i + 1, u: R[i], s: stateOf(R[i]) }; };
+      const reply = (x, s) => ({ state: s, login: x.u[COL.login], tg: !!x.u[COL.chat] });
+      const x = find(), s = x && merge(x.s, q.state);
+      if (!x) out = { err: 'nokey' };
+      else if (same(x.s, s)) out = reply(x, s);
+      else out = locked(() => { const x = find(); if (!x) return { err: 'nokey' }; const s = merge(x.s, q.state); if (!same(x.s, s)) writeState(x.row, s); return reply(x, s); });
+    }
   } catch (x) { out = { err: 'fail' }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
