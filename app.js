@@ -131,7 +131,7 @@ function render() {
     $('list').dataset.ids = L.map(h => h.id + h.name + h.note + h.per).join('|');
     $('list').innerHTML = L.map((h, i) => `<button class="h" style="--i:${i}" data-h="${esc(h.id)}"><span class="o"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>${esc(h.name)}</b><small></small></span>${iconOf(h.name)}</button>`).join('');
   }
-  [...$('list').children].forEach((e, i) => { const h = L[i]; e.setAttribute('aria-pressed', isDone(S, D, h.id)); e.disabled = D < T; const w = weekCount(S, D, h.id); e.querySelector('small').textContent = [h.note, h.per < 7 ? `${w} из ${h.per} за неделю` : D === T && (e.r = habitRun(S, h.id, T).run) > 1 ? `${e.r} ${days(e.r)} подряд` : ''].filter(Boolean).join(', '); });
+  [...$('list').children].forEach((e, i) => { const h = L[i]; e.setAttribute('aria-pressed', isDone(S, D, h.id)); e.disabled = D < T; const w = weekCount(S, D, h.id); e.querySelector('small').textContent = [h.note, D === T && h.at?.length ? 'в ' + h.at.join(' и ') : '', h.per < 7 ? `${w} из ${h.per} за неделю` : D === T && (e.r = habitRun(S, h.id, T).run) > 1 ? `${e.r} ${days(e.r)} подряд` : ''].filter(Boolean).join(', '); });
   if (foc) [...$('list').children].find(e => e.dataset.h === foc)?.focus({ preventScroll: true });
   $('b-sick').textContent = he.sick ? 'Выздоровел(а)' : 'Я болею'; $('b-sick').hidden = !S.set.start;
   // Заморозки
@@ -179,7 +179,19 @@ function drawList() {
   const have = new Set(L.map(h => h.name)), sug = PRE.filter(p => !have.has(p[1])); $('sugw').hidden = !sug.length;
   $('sug').innerHTML = sug.map(([id, n]) => `<button type="button" data-s="${id}" aria-label="Добавить: ${n}">${icon(id)}${n}</button>`).join('');
 }
-function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', note: '', per: 7 }; $('ht').textContent = id ? 'Изменить привычку' : 'Своя привычка'; $('i-h').value = h.name; $('i-n').value = h.note; $('i-p').value = h.per; $('b-hs').textContent = id ? 'Сохранить' : 'Добавить'; }
+// Время напоминаний привычки: можно несколько в день и только в выбранные дни
+let ats = [], wds = [];
+const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+function drawTimes() {
+  $('ts').innerHTML = ats.map(t => `<button type="button" data-t="${t}" aria-label="Убрать время ${t}">${t}<span>×</span></button>`).join(''); $('ts').hidden = !ats.length;
+  $('wds').innerHTML = WD.map((n, i) => `<button type="button" data-w="${i + 1}" aria-pressed="${!wds.length || wds.includes(i + 1)}">${n}</button>`).join(''); $('wds').hidden = !ats.length;
+  $('tn').textContent = !(CONFIG.bot && acc.tg) ? 'Чтобы напоминания приходили, сначала подключи бота в настройках.' : ats.length ? 'Время московское. Если уже отмечено или ты болеешь, бот промолчит.' : 'Выбери время, и бот напишет.';
+}
+const addTime = () => { const t = $('i-t').value; if (/^\d\d:\d\d$/.test(t) && !ats.includes(t) && ats.length < 6) ats = [...ats, t].sort(); $('i-t').value = ''; drawTimes(); };
+$('b-t').onclick = () => { if (!$('i-t').value) { $('i-t').focus(); return toast('Сначала выбери время.'); } addTime(); };
+$('ts').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { ats = ats.filter(t => t !== b.dataset.t); drawTimes(); } };
+$('wds').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; const n = +b.dataset.w, cur = wds.length ? wds : [1, 2, 3, 4, 5, 6, 7], next = cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n].sort(); if (!next.length) return toast('Нужен хотя бы один день.'); wds = next.length === 7 ? [] : next; drawTimes(); };
+function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', note: '', per: 7 }; $('ht').textContent = id ? 'Изменить привычку' : 'Своя привычка'; $('i-h').value = h.name; $('i-n').value = h.note; $('i-p').value = h.per; ats = [...(h.at || [])]; wds = [...(h.wd || [])]; $('i-t').value = ''; drawTimes(); $('b-hs').textContent = id ? 'Сохранить' : 'Добавить'; }
 $('b-list').onclick = () => { drawList(); editForm(null); $('d-list').showModal(); };
 $('b-add').onclick = () => { $('b-list').onclick(); $('sugw').scrollIntoView({ block: 'start' }); };
 const addHabit = d => { const u = Date.now(); S.habits['h' + u.toString(36)] = { ...d, u, order: Math.max(-1, ...Object.values(S.habits).map(h => h.order)) + 1, from: T }; if (!S.set.start) S.set = { m: '08:30', e: '21:00', ...S.set, start: T, healthy: T, u }; };
@@ -190,7 +202,8 @@ $('hl').onclick = e => { const a = e.target.closest('[data-e]'), r = e.target.cl
   if (k) { roll(); if (S.habits[k.dataset.b].to === T) back(k.dataset.b); commit(); drawList(); }
   if (a) { editForm(a.dataset.e); $('i-h').focus(); }
   if (r) { roll(); const h = S.habits[r.dataset.r]; S.habits[r.dataset.r] = { ...h, to: T, u: Date.now() }; editForm(null); commit(); drawList(); toast(`«${h.name}» убрана. Сегодня её ещё можно вернуть.`); } };
-$('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').value.trim(); if (!name) return; const d = { name, note: $('i-n').value.trim(), per: +$('i-p').value };
+$('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').value.trim(); if (!name) return; if ($('i-t').value) addTime(); const d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, at: ats, wd: ats.length ? wds : [] };
+  if (ats.length && S.set.off) S.set = { ...S.set, off: false, u: Date.now() };
   if (editId) editHabit(S, T, editId, d); else addHabit(d);
   commit(); drawList(); editForm(null); };
 
@@ -200,7 +213,7 @@ $('s-m').innerHTML = $('s-e').innerHTML = times;
 $('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || '';
   const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot + (key ? '?start=' + key : ''); $('tgt').hidden = !(on && acc.tg); drawAcc(); backup(); const c = copies()[0]; $('cpy').textContent = c ? `Копия сохраняется сама каждые 12 часов. Последняя: ${new Date(c.t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   $('tgp').textContent = !on ? 'Бот пока не подключён.' : acc.tg ? 'Бот подключён. Выбери, когда напоминать.' : key ? 'Открой бота и нажми «Старт», тогда он сможет напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
-$('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, u: Date.now() }; $('d-set').close(); commit(); };
+$('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, off: false, u: Date.now() }; $('d-set').close(); commit(); };
 
 // Аккаунт: имя и пароль дают ключ к своим данным, дальше всё как с личной ссылкой
 function drawAcc() { $('acc').hidden = !CONFIG.api; $('b-in').textContent = acc.login ? 'Сменить имя или пароль' : key ? 'Задать имя и пароль' : 'Войти или создать аккаунт'; $('b-out').hidden = !key; $('act2').textContent = acc.login ? `Имя для входа: ${acc.login}` : key ? 'Придумай имя и пароль, чтобы войти на другом телефоне или компьютере.' : 'Сейчас данные только на этом устройстве. С аккаунтом они будут и на телефоне, и на компьютере.'; }

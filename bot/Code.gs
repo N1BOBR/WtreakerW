@@ -130,7 +130,7 @@ function merge(a, b) {
 // ===== Бот «В темпе» для Google Apps Script =====
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
-const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
+const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17, sent: 18 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
 const props = () => PropertiesService.getScriptProperties();
 const sheet = () => SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0];
 
@@ -240,7 +240,8 @@ function doPost(e) {
 function tick() {
   const P = props(), r = tg('getUpdates', { offset: +(P.getProperty('OFFSET') || 0), timeout: 0, allowed_updates: ['message', 'callback_query'] });
   if (r.ok) for (const u of r.result) { P.setProperty('OFFSET', String(u.update_id + 1)); try { onUpdate(u); } catch (e) { console.error(e); } }
-  users().forEach((u, i) => { try { remind(u, i + 1); } catch (e) { console.error(e); } });
+  const sh = sheet(), n = sh.getLastRow(), all = n ? sh.getRange(1, 1, n, COL.sent + 1).getDisplayValues() : [], st = n ? sh.getRange(1, COL.state + 1, n, PARTS).getValues() : [];
+  all.forEach((u, i) => { for (const f of [() => remind(u, i + 1), () => remindHabits(u, i + 1, st[i].join(''))]) try { f(); } catch (e) { console.error(e); } });
   try { backup(); } catch (e) { console.error(e); }
 }
 // Копия всех данных раз в 12 часов: отдельные листы той же Таблицы, храним 14 последних (неделю)
@@ -267,22 +268,44 @@ function status(s, day) {
   if (!s.set.start) return 'Открой сайт и выбери привычки, с них всё начнётся.';
   if (h.sick) return `Болеешь ${h.sick}-й день. Отдыхай, серия в темпе (${d(t.run)}) подождёт.`;
   const b = broken(s, day), ice = b && b.can ? `\n\nСерия прервалась. Заморозка вернёт ${d(b.run)}, нужно заморозок: ${b.miss.length}.` : '';
-  const left = habitsOn(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name);
+  const left = habitsOn(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name + (x.at && x.at.length ? ', ' + x.at.join(' и ') : ''));
   return `В темпе: ${d(t.run)}\nБез болезни: ${d(h.run)}` + (!c.n ? '' : `\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`)) + (left.length ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
 }
 function remind(u, row) {
   if (!u[COL.chat]) return;
   const h = now(), at = h.getUTCHours() * 60 + h.getUTCMinutes(), date = mskDay(Date.now());
   for (const [t, last, evening] of [[COL.m, COL.lastM, false], [COL.e, COL.lastE, true]]) {
-    if (!u[t] || u[last] === date || at < mins(u[t]) || at > mins(u[t]) + 120) continue;
+    const mark = date + ' ' + u[t]; // поменяли время, значит напомним и сегодня
+    if (!u[t] || u[last] === mark || at < mins(u[t]) || at > mins(u[t]) + 120) continue;
     const s = readState(row);
     // Вечером не беспокоим, если день уже засчитан, человек болеет или ежедневных привычек нет
     if (!(evening && (score(s, date).ok || !score(s, date).n || isSick(s, date)))) {
       const r = tg('sendMessage', { chat_id: u[COL.chat], text: (evening ? 'Ещё можно успеть, день закроется в 00:00 по Москве.\n\n' : 'Доброе утро' + (s.set.name ? ', ' + s.set.name : '') + '!\n\n') + status(s, date), reply_markup: keys(u[COL.key], s, date) });
       if (!r.ok && r.error_code !== 403) continue; // сбой связи: попробуем через минуту
     }
-    sheet().getRange(row, last + 1).setNumberFormat('@').setValue(date);
+    sheet().getRange(row, last + 1).setNumberFormat('@').setValue(mark);
   }
+}
+// --- Своё время у привычек. В столбце sent помним, что сегодня уже прислали (s) и что отложили (z) ---
+const sentOf = (u, date) => { try { const j = JSON.parse(u[COL.sent] || '{}'); if (j.d === date) return j; } catch (e) {} return { d: date, s: {}, z: {} }; };
+const saveSent = (row, j) => sheet().getRange(row, COL.sent + 1).setNumberFormat('@').setValue(JSON.stringify(j));
+function remindHabits(u, row, text) {
+  if (!u[COL.chat] || text.indexOf('"at":["') < 0) return;
+  const s = JSON.parse(text), date = mskDay(Date.now()), h = now(), at = h.getUTCHours() * 60 + h.getUTCMinutes(), wd = (h.getUTCDay() + 6) % 7 + 1;
+  if (!s.set.start || s.set.off || isSick(s, date)) return;
+  const j = sentOf(u, date), due = [];
+  for (const x of habitsOn(s, date)) {
+    if (isDone(s, date, x.id) || x.id.length > 40 || (x.per < 7 && weekCount(s, date, x.id) >= x.per)) continue;
+    const today = !(x.wd && x.wd.length) || x.wd.indexOf(wd) >= 0;
+    const times = (Array.isArray(x.at) ? x.at : []).filter(t => today && /^\d\d:\d\d$/.test(t) && at >= mins(t) && at <= mins(t) + 60 && !j.s[x.id + '@' + t]);
+    if (times.length || at >= j.z[x.id]) due.push({ x, times });
+  }
+  if (!due.length) return;
+  const one = due.length === 1, r = tg('sendMessage', { chat_id: u[COL.chat], text: 'Пора: ' + (one ? '' : '\n• ') + due.map(({ x }) => x.name + (x.note ? ` (${x.note})` : '')).join('\n• '),
+    reply_markup: { inline_keyboard: due.map(({ x }) => [{ text: one ? 'Сделано' : 'Сделано: ' + x.name, callback_data: 'h:' + x.id }, { text: one ? 'Через 30 минут' : 'Позже', callback_data: 'z:' + x.id }]) } });
+  if (!r.ok && r.error_code !== 403) return; // сбой связи: попробуем через минуту
+  due.forEach(({ x, times }) => { times.forEach(t => j.s[x.id + '@' + t] = 1); delete j.z[x.id]; });
+  saveSent(row, j);
 }
 function onUpdate(up) {
   const cb = up.callback_query, msg = cb ? cb.message : up.message;
@@ -315,12 +338,19 @@ function onUpdate(up) {
   if (cmd === '/start') return say('Привет! Это «В темпе»: отмечаем привычки и считаем дни в темпе и без болезни.\n\nНиже твоя личная ссылка. Не пересылай её: по ней видно твои отметки. Данные хранятся у владельца бота, удалить их можно командой /delete.\n\nЯ отвечаю в течение минуты, это нормально.', { inline_keyboard: [[{ text: 'Открыть сайт', url: link(k) }]] });
   if (cmd === '/delete') return say('Удалить все твои данные у бота? На сайте в телефоне они останутся.', { inline_keyboard: [[{ text: 'Да, удалить', callback_data: 'wipe' }]] });
   if (cmd === 'wipe') { locked(() => { const row = users().findIndex(x => x[COL.chat] === chat) + 1; if (row) sheet().deleteRow(row); forget(u[COL.key]); }); return say('Удалил. Захочешь вернуться, нажми /start.'); }
-  if (cmd === '/stop') { change(chat, s => { s.set = Object.assign({}, s.set, { m: '', e: '', u: Date.now() }); }); return say('Напоминания выключены. Включить можно на сайте, в настройках.'); }
+  if (cmd === '/stop') { change(chat, s => { s.set = Object.assign({}, s.set, { m: '', e: '', off: true, u: Date.now() }); }); return say('Напоминания выключены. Включить можно на сайте, в настройках.'); }
   // Кнопки действуют на тот день, когда пришло сообщение
   const m = now(), sent = cb && msg.date ? mskDay(msg.date * 1000) : day;
   // Бот отвечает с задержкой до минуты, поэтому нажатие около полуночи засчитываем до 00:03
   const day0 = dnum(day) - dnum(sent) === 1 && m.getUTCHours() === 0 && m.getUTCMinutes() < 3 ? sent : day;
-  if (cmd === 'all' && sent !== day0) return say('Тот день уже закрыт. Вот сегодняшний:\n\n' + status(change(chat, () => {}), day), keys(k, change(chat, () => {}), day));
-  const s = change(chat, s => { if (!s.set.start) return; if (cmd === 'all') habitsOn(s, day0).filter(h => h.per === 7 && !isDone(s, day0, h.id)).forEach(h => mark(s, day0, h.id, true)); if (cmd === 'sick') setSick(s, day, true); if (cmd === 'well') setSick(s, day, false); if (cmd === 'ice') restore(s, day); });
-  say(cmd === 'all' && day0 !== day ? 'Отметил ' + day0.split('-').reverse().join('.') + '.\n\n' + status(s, day) : status(s, day), keys(k, s, day));
+  const hid = /^[hz]:/.test(cmd) && cb ? cmd.slice(2) : '';
+  if (hid && cmd[0] === 'z') {
+    if (sent !== day) return say('Тот день уже закрыт, напомню завтра.');
+    const t = m.getUTCHours() * 60 + m.getUTCMinutes() + 30; if (t >= 1440) return say('До полуночи меньше 30 минут, лучше сделать сейчас.');
+    locked(() => { const all = sheet().getRange(1, 1, sheet().getLastRow(), COL.sent + 1).getDisplayValues(), i = all.findIndex(x => x[COL.chat] === chat); if (i < 0) return; const j = sentOf(all[i], day); j.z[hid] = t; saveSent(i + 1, j); });
+    return say('Хорошо, напомню в ' + [Math.floor(t / 60), t % 60].map(x => ('0' + x).slice(-2)).join(':') + '.');
+  }
+  if ((cmd === 'all' || hid) && sent !== day0) return say('Тот день уже закрыт. Вот сегодняшний:\n\n' + status(change(chat, () => {}), day), keys(k, change(chat, () => {}), day));
+  const s = change(chat, s => { if (!s.set.start) return; if (cmd === 'all') habitsOn(s, day0).filter(h => h.per === 7 && !isDone(s, day0, h.id)).forEach(h => mark(s, day0, h.id, true)); if (hid && habitsOn(s, day0).some(h => h.id === hid) && !isDone(s, day0, hid)) mark(s, day0, hid, true); if (cmd === 'sick') setSick(s, day, true); if (cmd === 'well') setSick(s, day, false); if (cmd === 'ice') restore(s, day); });
+  say((cmd === 'all' || hid) && day0 !== day ? 'Отметил ' + day0.split('-').reverse().join('.') + '.\n\n' + status(s, day) : status(s, day), keys(k, s, day));
 }

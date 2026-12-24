@@ -72,8 +72,19 @@ for(let i=0;i<9;i++)ask({op:'login',n:'мама',p:'неверный'});A.equal(
 const before=JSON.stringify(cells);logs.length=0;X.testLinks();const L1=logs.splice(0);A.equal(new Set(L1).size,5);X.testLinks();A.deepEqual(logs.splice(0),L1);
 const tk=L1.map(l=>l.split('#k=')[1]);post(tk[0],mk([T]));A.deepEqual(post(tk[1],E.emptyState()).state.habits,{});A.equal(ask({op:'login',n:'тест 1',p:'ромашка1'}).err,'wrong');
 X.deleteTestLinks();A.equal(JSON.stringify(cells),before);
+// своё время у привычек
+ups=[cb(19,'wipe',clock)];X.tick();ups=[msg(20,'/start')];sent=[];X.tick();{const k5=sent.at(-1).reply_markup.inline_keyboard[0][0].url.split('#k=')[1];clock=Date.UTC(2026,11,28,5,59); // понедельник, 08:59 по Москве
+const st=E.emptyState();st.set={start:'2026-12-28',healthy:'2026-12-28',m:'',e:'',u:clock};const hb=(name,per,at,wd,order)=>({name,note:'',per,at,wd,order,from:'2026-12-28',u:1});
+st.habits={v:hb('Витамины',7,['09:00','21:00'],[],0),g:hb('Зал',3,['09:00'],[2,4],1),w:hb('Вода',7,['09:00'],[1],2)};post(k5,st);
+const go=(min)=>{clock+=min*6e4;ups=ups.filter(()=>false);sent=[];X.tick();return sent};
+A.equal(go(0).length,0);let r=go(1);A.equal(r.length,1);A.equal(r[0].text,'Пора: \n• Витамины\n• Вода');A.equal(go(1).length,0);
+sent=[];ups=[cb(21,'z:v',clock)];X.tick();A.match(sent[0].text,/напомню в 09:31/);sent=[];ups=[cb(22,'h:w',clock)];X.tick();A.match(sent[0].text,/Сегодня: 1 из 2/);A(post(k5,E.emptyState()).state.days['2026-12-28'].w>0);
+A.equal(go(29).length,0);r=go(1);A.equal(r[0].text,'Пора: Витамины');A.equal(r[0].reply_markup.inline_keyboard[0][0].callback_data,'h:v');A.equal(go(1).length,0);
+clock=Date.UTC(2026,11,28,18,0);A.equal(go(0).length,1);ups=[msg(23,'/stop')];X.tick();clock=Date.UTC(2026,11,29,6,0);A.equal(go(0).length,0);
+const on=E.emptyState();on.set={start:'2026-12-28',m:'',e:'',off:false,u:clock+1};post(k5,on);r=go(0);A.match(r[0].text,/Витамины\n• Зал$/);
+const ill=E.emptyState();ill.sick.a={from:'2026-12-30',to:'',u:1};post(k5,ill);clock=Date.UTC(2026,11,30,6,0);A.equal(go(0).length,0);clock=t24}
 // копии раз в 12 часов
-sheets.length=1;P.COPY='0';const t0=clock;X.tick();X.tick();A.equal(sheets.length,2);A.match(sheets[1].getName(),/^Копия 2026-12-27 \d\d-\d\d$/);clock+=11*36e5;X.tick();A.equal(sheets.length,2);
+sheets.length=1;P.COPY='0';const t0=clock;X.tick();X.tick();A.equal(sheets.length,2);A.match(sheets[1].getName(),/^Копия 2026-12-24 \d\d-\d\d$/);clock+=11*36e5;X.tick();A.equal(sheets.length,2);
 for(let i=0;i<16;i++){clock+=12*36e5+1;X.tick()}A.equal(sheets.length,15);
-const kk=r1.k;A(sheets.slice(1).every(s=>s.getRange(1,1,s.getLastRow(),1).getDisplayValues().some(r=>r[0]===kk)));ups=[cb(10,'wipe',clock)];X.tick();A.equal(post(kk,s).err,'nokey');A(sheets.every(s=>!s.getRange(1,1,Math.max(1,s.getLastRow()),1).getDisplayValues().some(r=>r[0]===kk)));clock=t0;
+const kk=cells[Object.keys(cells).find(r=>cells[r][2]==='5')][1];A(sheets.slice(1).every(s=>s.getRange(1,1,s.getLastRow(),1).getDisplayValues().some(r=>r[0]===kk)));ups=[cb(30,'wipe',clock)];X.tick();A.equal(post(kk,s).err,'nokey');A(sheets.every(s=>!s.getRange(1,1,Math.max(1,s.getLastRow()),1).getDisplayValues().some(r=>r[0]===kk)));clock=t0;
 console.log('all ok');

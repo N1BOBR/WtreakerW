@@ -64,6 +64,8 @@ main{padding-block:26px 72px}section{margin-top:48px}
 #cal .sel,#week .sel{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}#cal button:disabled,#week button:disabled{color:var(--mut);opacity:.5;cursor:default}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;color:var(--mut);margin-top:16px}.k{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:7px;background:var(--acc)}.k.half{background:var(--tint)}.k.sick{background:var(--sick)}.k.ice{background:var(--ice)}
 #fl{display:flex;align-items:center;gap:8px;font-weight:500;margin-top:14px}.fz{flex:none;width:26px;fill:none;stroke:#2b8fb0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.fz.used{stroke:var(--mut);opacity:.35}
+/* Напоминания привычки */
+.tadd{display:grid;grid-template-columns:1fr auto;gap:8px}#ts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}#ts button{background:var(--tint);color:var(--tink);font-variant-numeric:tabular-nums}#ts span{margin-inline-start:10px}#wds{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}#wds button{padding:0;font-size:15px}#wds [aria-pressed=true]{background:var(--acc);color:var(--on)}
 /* Окна */
 dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:26px 22px}dialog::backdrop{background:#04110ea6}dialog[open]{animation:rise .3s cubic-bezier(.2,.8,.2,1)}@keyframes rise{from{transform:translateY(24px);opacity:0}}
 dialog p{color:var(--mut);margin-top:6px}dialog label{display:block;font-weight:500;margin:18px 0 6px}
