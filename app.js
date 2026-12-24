@@ -7,7 +7,8 @@ const ICO = {
   back: 'M10 6a2 2 0 100-4 2 2 0 000 4zM10 8.500c3 2 3 5 1 7.500h6v5.500M11 16H5', mat: 'M3 8h18v9H3zM7 11.200v.1M12 11.200v.1M17 11.200v.1M7 14v.1M12 14v.1M17 14v.1', cold: 'M5 21V7a4 4 0 018 0M9 10a4 4 0 018 0zM10 14v1.500M13 14v3M16 14v1.500M10 19v1.500M16 19v1.5',
   vit: 'M4.5 13.500l9-9a4.2 4.2 0 016 6l-9 9a4.2 4.2 0 01-6-6zM9 9l6 6', bed: 'M3 19V6M3 16h18M21 19v-5a3 3 0 00-3-3h-7v5M7 12.500a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', walk: 'M13 5.500a1.7 1.7 0 100-3.4 1.7 1.7 0 000 3.400zM12.5 8l-1.5 6 3.5 3 1 4.500M11 14l-1.5 4L7 21.500M12.5 8L8.5 10v3.500M12.5 8l2.5 3.5 3 1',
   water: 'M6 3h12l-1.5 18h-9zM6.7 11c2-1.5 3.5 1.5 5.3 0s3.3 1.5 5.3 0', read: 'M12 6.500C10 5 7 4.5 3.5 4.500v14c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-14c-3.5 0-6.5.5-8.5 2zM12 6.500v14', gym: 'M7.5 12h9M4.5 8v8M7.5 6v12M16.5 6v12M19.5 8v8M2 10.500v3M22 10.500v3' };
-const icon = id => ICO[id] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[id]}"/></svg>` : '', iconOf = name => icon((PRE.find(p => p[1] === name) || [])[0]);
+const icon = id => ICO[id] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[id]}"/></svg>` : '', INFO = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 7.6v.1"/></svg>', iconOf = name => icon((PRE.find(p => p[1] === name) || [])[0]);
+const DN = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], dayNames = w => w && w.length && w.length < 7 ? w.map(n => DN[n - 1]).join(', ') : '';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Хранение на устройстве
 const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -129,6 +130,41 @@ $('f-ses').onsubmit = e => { e.preventDefault(); roll(); const v = $('i-ses').va
 $('b-re').onclick = () => { const h = S.habits[ses], u = Date.now(); if (!confirm(`Начать «${h.name}» заново с этой минуты? Рекорд сохранится.`)) return; S.habits[ses] = { ...h, best: Math.max(h.best || 0, u - h.t), t: u, u }; $('d-ses').close(); commit(); toast('Начинаем заново. Рекорд на месте.'); };
 $('b-del').onclick = () => { const h = S.habits[ses]; if (!confirm(`Удалить серию «${h.name}»?`)) return; S.habits[ses] = { ...h, del: true, u: Date.now() }; $('d-ses').close(); commit(); toast('Серия удалена.'); };
 
+// Блок «Сейчас / Дальше»: одно дело, которое пора сделать
+function drawNext() {
+  const el = $('next'), A = D === T && S.set.start && !isSick(S, T) ? agenda(S, T, Date.now()) : null, x = A && (A.now || A.next), free = A && !A.list.some(x => !x.task) && habitsOn(S, T).some(h => suggest(h).length); let h = '';
+  if (x) { const late = x === A.now && A.next ? `<small>Потом: ${esc(A.next.name)} в ${msTime(A.next.t)}</small>` : ''; h = `<p><span>${x === A.now ? 'Сейчас' : 'Дальше'}, ${mskDay(x.t) === T ? '' : 'с прошлых дней, '}${msTime(x.t)}</span><b>${esc(x.name)}</b>${late}</p><div><button class="go" data-n="done">Сделано</button><button data-n="how">${x.task ? 'Изменить' : 'Как делать'}</button></div>`; }
+  else if (free) h = '<p><b>Разложить дела по часам?</b><small>Скажи, когда встаёшь и ложишься, а время посчитается само.</small></p><div><button class="go" data-n="plan">Составить распорядок</button></div>';
+  el.hidden = !h; if (el.dataset.v !== h) { el.dataset.v = h; el.innerHTML = h; }
+  el.onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; if (b.dataset.n === 'plan') return openPlan(); if (b.dataset.n === 'how') return x.task ? taskForm(x.id) : openHow(x.id);
+    roll(); if (T !== D || (!x.task && isDone(S, T, x.id))) return render(); x.task ? putTask(x.id, { done: Date.now() }) : mark(S, T, x.id, true); navigator.vibrate?.(12); commit(); };
+}
+// Когда и как делать привычку
+let how = null;
+function openHow(id) {
+  how = id; const h = S.habits[id]; if (!h) return; const g = guideOf(h), at = atOf(h), tip = suggest(h, S.set.wake, S.set.bed), dn = dayNames(h.wd);
+  $('hwt').textContent = h.name;
+  $('hw').innerHTML = `<dl><dt>Когда</dt><dd>${at.length ? at.join(', ') + (dn ? '<br>' + dn : '') : tip.length ? 'Время не выбрано. Советую ' + tip.join(', ') : 'Время не выбрано'}</dd><dt>Как часто</dt><dd>${h.per === 7 ? 'Каждый день' : `${h.per} ${plural(h.per, 'раз', 'раза', 'раз')} в неделю`}</dd>${h.note ? `<dt>Заметка</dt><dd>${esc(h.note)}</dd>` : ''}</dl>`
+    + (g.how.length ? `<h3>Как делать</h3><ol>${g.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '<p>Запиши шаги для себя: нажми «Изменить» и заполни поле «Как делать».</p>') + (g.min ? `<p class="min"><b>Если нет сил</b>${esc(g.min)}</p>` : '') + (g.care ? `<p class="care"><b>Важно</b>${esc(g.care)}</p>` : '');
+  $('b-hdone').hidden = D !== T || !habitsOn(S, T).some(x => x.id === id); $('b-hdone').textContent = isDone(S, T, id) ? 'Снять отметку' : 'Сделано'; $('b-htime').hidden = at.length || !tip.length; $('b-htime').textContent = 'Напоминать в ' + tip.join(', '); $('d-how').showModal(); $('d-how').scrollTop = 0;
+}
+$('b-hdone').onclick = () => { roll(); mark(S, T, how, !isDone(S, T, how)); $('d-how').close(); commit(); };
+const setTimes = (id, at) => { const h = S.habits[id]; editHabit(S, T, id, { per: h.per, at, wd: at.length ? (h.per < 7 && !(h.wd && h.wd.length) ? PER_DAYS[h.per] : h.wd || []) : [] }); if (at.length && S.set.off) S.set = { ...S.set, off: false, u: Date.now() }; };
+const tgNote = () => CONFIG.bot && acc.tg ? 'В это время бот напомнит в Telegram.' : 'Чтобы приходили напоминания, подключи бота в настройках.';
+$('b-htime').onclick = () => { setTimes(how, suggest(S.habits[how], S.set.wake, S.set.bed)); $('d-how').close(); commit(); toast('Время поставлено. ' + tgNote()); };
+$('b-hedit').onclick = () => { const id = how; $('d-how').close(); $('b-list').onclick(); editForm(id); $('ht').scrollIntoView({ block: 'start' }); };
+// Распорядок: время всех привычек на одном экране. own: человек поправил сам, такое не пересчитываем
+let plan = [];
+function drawPlan() {
+  $('pl').innerHTML = plan.map((p, i) => `<div><label for="pt${i}">${esc(p.h.name)}<small>${p.at.length > 1 ? p.at.join(', ') : ''}${p.h.per < 7 && p.at.length ? dayNames(p.h.wd && p.h.wd.length ? p.h.wd : PER_DAYS[p.h.per]) : ''}</small></label>${p.at.length > 1 ? `<button type="button" id="pt${i}" data-c="${i}">Убрать</button>` : `<input type="time" id="pt${i}" data-i="${i}" value="${p.at[0] || ''}">`}</div>`).join('');
+}
+const openPlan = () => { roll(); $('i-wake').value = S.set.wake || WAKE; $('i-bed').value = S.set.bed || BED; plan = planned(S, T).map(h => { const at = atOf(h); return { h, own: at.length > 0, at: at.length ? at : suggest(h, S.set.wake, S.set.bed) }; }); drawPlan(); $('pln').textContent = 'Время московское. ' + tgNote(); $('d-plan').showModal(); };
+$('b-plan').onclick = openPlan;
+$('i-wake').onchange = $('i-bed').onchange = () => { const w = $('i-wake').value, b = $('i-bed').value; if (!w || !b) return; plan.forEach(p => { if (!p.own) p.at = suggest(p.h, w.slice(0, 5), b.slice(0, 5)); }); drawPlan(); };
+$('pl').onchange = e => { const i = e.target.dataset.i; if (i === undefined) return; plan[i].own = true; plan[i].at = e.target.value ? [e.target.value.slice(0, 5)] : []; };
+$('pl').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; plan[b.dataset.c].own = true; plan[b.dataset.c].at = []; drawPlan(); };
+$('f-plan').onsubmit = e => { e.preventDefault(); roll(); S.set = { ...S.set, wake: $('i-wake').value.slice(0, 5), bed: $('i-bed').value.slice(0, 5), u: Date.now() }; plan.forEach(p => { const h = S.habits[p.h.id]; if (h && !(h.to && h.to <= T) && atOf(h).join() !== p.at.join()) setTimes(p.h.id, p.at); }); $('d-plan').close(); commit(); toast('Распорядок сохранён.'); };
+
 // Разовые задачи: общие с ботом, он и напоминает
 let task = null;
 const when = t => { const k = mskDay(t), d = dnum(k) - dnum(T); return (d === 0 ? 'сегодня' : d === 1 ? 'завтра' : d === -1 ? 'вчера' : fmt(k, { day: 'numeric', month: 'long' })) + ' в ' + msTime(t); };
@@ -155,7 +191,7 @@ function drawMonth() {
 let shown = null;
 function render() {
   const n = today(); if (n !== T) { if (D === T) { D = n; month = n.slice(0, 7); } T = n; } if (D > T) D = T; // наступил новый день
-  const sc = score(S, D), te = tempo(S, T), he = health(S, T), sickD = isSick(S, D), L = habitsOn(S, D);
+  const sc = score(S, D), te = tempo(S, T), he = health(S, T), sickD = isSick(S, D), L = planned(S, D);
   const hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 5 ? 'Доброй ночи' : hr < 12 ? 'Доброе утро' : hr < 18 ? 'Добрый день' : 'Добрый вечер'; $('hello').textContent = S.set.name ? hi + ', ' + S.set.name : 'В темпе';
   if (shown === null) countUp($('run'), te.run); else if (shown !== te.run) { cancelAnimationFrame(cnt); $('run').textContent = te.run; } $('runl').textContent = plural(te.run, 'день', 'дня', 'дней') + ' в темпе';
   if (shown !== null && te.run > shown) { $('run').classList.remove('pop'); void $('run').offsetWidth; $('run').classList.add('pop'); } shown = te.run;
@@ -167,14 +203,15 @@ function render() {
   // Полоска дня: метка стоит там, где день становится «в темпе»
   $('bar').hidden = !sc.n; if ($('segs').children.length !== sc.n) $('segs').innerHTML = '<i></i>'.repeat(sc.n);
   [...$('segs').children].forEach((e, i) => e.classList.toggle('on', i < sc.done)); $('goal').style.left = sc.n ? sc.need / sc.n * 100 + '%' : 0; $('bar').classList.toggle('done', sc.ok);
-  $('b-add').hidden = D < T; drawRuns(te, he); drawTasks(); drawMonth();
+  $('b-add').hidden = D < T; drawRuns(te, he); drawTasks(); drawMonth(); drawNext();
   const foc = document.activeElement?.dataset?.h;
-  if ($('list').dataset.ids !== L.map(h => h.id + h.name + h.note + h.per).join('|')) {
-    $('list').dataset.ids = L.map(h => h.id + h.name + h.note + h.per).join('|');
-    $('list').innerHTML = L.map((h, i) => `<button class="h" style="--i:${i}" data-h="${esc(h.id)}"><span class="o"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>${esc(h.name)}</b><small></small></span>${iconOf(h.name)}</button>`).join('');
+  const ids = L.map(h => [h.id, h.name, h.note, h.per, partOf(h)].join()).join('|');
+  if ($('list').dataset.ids !== ids) {
+    $('list').dataset.ids = ids; const many = new Set(L.map(partOf)).size > 1; let was = '';
+    $('list').innerHTML = L.map((h, i) => { const q = partOf(h), head = many && q !== was ? `<h3 class="part">${DAYPARTS.find(x => x[0] === q)[1]}</h3>` : ''; was = q; return head + `<div class="hw"><button class="h" style="--i:${i}" data-h="${esc(h.id)}"><span class="o"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>${esc(h.name)}</b><small></small></span></button><button class="how" data-how="${esc(h.id)}" aria-label="Когда и как делать: ${esc(h.name)}">${iconOf(h.name) || INFO}<span>Как</span></button></div>`; }).join('');
   }
-  [...$('list').children].forEach((e, i) => { const h = L[i]; e.setAttribute('aria-pressed', isDone(S, D, h.id)); e.disabled = D < T; const w = weekCount(S, D, h.id); e.querySelector('small').textContent = [h.note, D === T && h.at?.length ? 'в ' + h.at.join(' и ') : '', h.per < 7 ? `${w} из ${h.per} за неделю` : D === T && (e.r = habitRun(S, h.id, T).run) > 1 ? `${e.r} ${days(e.r)} подряд` : ''].filter(Boolean).join(', '); });
-  if (foc) [...$('list').children].find(e => e.dataset.h === foc)?.focus({ preventScroll: true });
+  [...$('list').querySelectorAll('.h')].forEach((e, i) => { const h = L[i]; e.setAttribute('aria-pressed', isDone(S, D, h.id)); e.disabled = D < T; const w = weekCount(S, D, h.id); e.querySelector('small').textContent = [h.note, D === T && atOf(h).length ? 'в ' + timesText(atOf(h)) + (dayNames(h.wd) ? ' (' + dayNames(h.wd) + ')' : '') : '', h.per < 7 ? `${w} из ${h.per} за неделю` : D === T && (e.r = habitRun(S, h.id, T).run) > 1 ? `${e.r} ${days(e.r)} подряд` : ''].filter(Boolean).join(', '); });
+  if (foc) [...$('list').querySelectorAll('.h')].find(e => e.dataset.h === foc)?.focus({ preventScroll: true });
   $('b-sick').textContent = he.sick ? 'Выздоровел(а)' : 'Я болею'; $('b-sick').hidden = !S.set.start;
   // Заморозки
   const br = broken(S, T), fl = freezesLeft(S, T);
@@ -199,7 +236,7 @@ function render() {
   wasUp = D + sc.ok;
 }
 
-$('list').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; if (D !== today()) { roll(); return toast('День закрыт, он закончился в 00:00 по Москве.'); } const id = b.dataset.h, on = !isDone(S, D, id); mark(S, D, id, on); if (on) navigator.vibrate?.(12); commit(); };
+$('list').onclick = e => { const w = e.target.closest('[data-how]'); if (w) return openHow(w.dataset.how); const b = e.target.closest('[data-h]'); if (!b) return; if (D !== today()) { roll(); return toast('День закрыт, он закончился в 00:00 по Москве.'); } const id = b.dataset.h, on = !isDone(S, D, id); mark(S, D, id, on); if (on) navigator.vibrate?.(12); commit(); };
 $('week').onclick = $('cal').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; D = b.dataset.d; render(); $('dt').scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); };
 $('b-now').onclick = () => { D = T; month = T.slice(0, 7); render(); };
 const shift = n => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); render(); };
@@ -233,7 +270,7 @@ const addTime = () => { const t = $('i-t').value; if (/^\d\d:\d\d$/.test(t) && !
 $('b-t').onclick = () => { if (!$('i-t').value) { $('i-t').focus(); return toast('Сначала выбери время.'); } addTime(); };
 $('ts').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { ats = ats.filter(t => t !== b.dataset.t); drawTimes(); } };
 $('wds').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; const n = +b.dataset.w, cur = wds.length ? wds : [1, 2, 3, 4, 5, 6, 7], next = cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n].sort(); if (!next.length) return toast('Нужен хотя бы один день.'); wds = next.length === 7 ? [] : next; drawTimes(); };
-function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', note: '', per: 7 }; $('ht').textContent = id ? 'Изменить привычку' : 'Своя привычка'; $('i-h').value = h.name; $('i-n').value = h.note; $('i-p').value = h.per; ats = [...(h.at || [])]; wds = [...(h.wd || [])]; $('i-t').value = ''; drawTimes(); $('b-hs').textContent = id ? 'Сохранить' : 'Добавить'; }
+function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', note: '', per: 7 }; $('ht').textContent = id ? 'Изменить привычку' : 'Своя привычка'; $('i-h').value = h.name; $('i-n').value = h.note; $('i-w').value = h.part || ''; $('i-how').value = h.how || ''; $('i-how').placeholder = guideOf(h).how.length && !h.how ? 'Сейчас готовая подсказка. Напиши свои шаги, если хочешь' : 'Например: постелить коврик'; $('i-p').value = h.per; ats = [...(h.at || [])]; wds = [...(h.wd || [])]; $('i-t').value = ''; drawTimes(); $('b-hs').textContent = id ? 'Сохранить' : 'Добавить'; }
 $('b-list').onclick = () => { drawList(); editForm(null); $('d-list').showModal(); };
 $('b-add').onclick = () => { $('b-list').onclick(); $('sugw').scrollIntoView({ block: 'start' }); };
 const addHabit = d => { const u = Date.now(); S.habits['h' + u.toString(36)] = { ...d, u, order: Math.max(-1, ...Object.values(S.habits).map(h => h.order)) + 1, from: T }; if (!S.set.start) S.set = { m: '08:30', e: '21:00', ...S.set, start: T, healthy: T, u }; };
@@ -244,7 +281,7 @@ $('hl').onclick = e => { const a = e.target.closest('[data-e]'), r = e.target.cl
   if (k) { roll(); if (S.habits[k.dataset.b].to === T) back(k.dataset.b); commit(); drawList(); }
   if (a) { editForm(a.dataset.e); $('i-h').focus(); }
   if (r) { roll(); const h = S.habits[r.dataset.r]; S.habits[r.dataset.r] = { ...h, to: T, u: Date.now() }; editForm(null); commit(); drawList(); toast(`«${h.name}» убрана. Сегодня её ещё можно вернуть.`); } };
-$('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').value.trim(); if (!name) return; if ($('i-t').value) addTime(); const d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, at: ats, wd: ats.length ? wds : [] };
+$('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').value.trim(); if (!name) return; if ($('i-t').value) addTime(); const d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, at: ats, wd: ats.length ? wds : [], part: $('i-w').value, how: $('i-how').value.trim() };
   if (ats.length && S.set.off) S.set = { ...S.set, off: false, u: Date.now() };
   if (editId) editHabit(S, T, editId, d); else addHabit(d);
   commit(); drawList(); editForm(null); };
@@ -278,7 +315,7 @@ $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
 function roll() { if (today() !== T) render(); }
-setInterval(() => { roll(); backup(); if (minute() !== minWas) { drawRuns(); drawTasks(); } }, 5000);
+setInterval(() => { roll(); backup(); if (minute() !== minWas) { drawRuns(); drawTasks(); drawNext(); } }, 5000);
 setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
 addEventListener('online', sync);
 // Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую

@@ -102,6 +102,42 @@ function monthStats(s, m, today) {
   }
   return r;
 }
+// Когда и как делать готовые привычки. t: время от подъёма (w), до сна (s) или по часам (f), в минутах. p: утро, день, вечер
+const GUIDE = [
+  { n: 'Встать вовремя', p: 'm', t: [['w', 0]], how: ['Поставь будильник подальше от кровати, чтобы пришлось встать.', 'Как прозвенел, сядь и опусти ноги на пол.', 'Открой шторы или включи яркий свет.'], min: 'Встань не позже чем через 10 минут после будильника.' },
+  { n: 'Заправить кровать', p: 'm', t: [['w', 5]], how: ['Встряхни одеяло и подушку.', 'Расправь простыню.', 'Накрой покрывалом. Всё занимает около двух минут.'], min: 'Просто расправь одеяло.' },
+  { n: 'Зарядка', p: 'm', t: [['w', 15]], how: ['Плечи и шея: по 5 плавных движений в каждую сторону.', 'Наклоны в стороны и повороты корпуса: по 8 раз.', 'Приседания до удобной глубины: 8–10 раз, можно держаться за стул.', 'Потянись вверх и спокойно подыши минуту.'], min: 'Потянись и сделай 5 приседаний.', care: 'Двигайся без боли. Если закружилась голова, остановись.' },
+  { n: 'Холодный душ', p: 'm', t: [['w', 30]], how: ['Начни с тёплой воды.', 'В конце сделай воду прохладнее на 15–30 секунд, начиная с ног.', 'Дыши ровно, не задерживай дыхание.', 'Если всё хорошо, понемногу добавляй время.'], min: 'Ополосни прохладной водой ноги и руки до локтя.', care: 'При болезнях сердца, высоком давлении, беременности или простуде сначала спроси врача.' },
+  { n: 'Витамины', p: 'm', t: [['w', 60]], how: ['Держи упаковку рядом с чашкой, чтобы не забыть.', 'Посмотри в инструкции: до еды или после.', 'Прими в той дозе, которую назначил врач.', 'Сразу поставь отметку, чтобы не выпить второй раз.'], care: 'Если пропустил приём, не удваивай следующий: загляни в инструкцию или спроси врача.' },
+  { n: 'Пить воду', p: 'd', t: [['w', 120], ['f', 780], ['f', 1020]], how: ['Поставь стакан или бутылку на видное место.', 'Выпей по стакану утром, днём и ближе к вечеру.', 'В жару и после тренировки пей чаще.', 'Отметь привычку после последнего стакана: тогда напоминания на сегодня закончатся.'], min: 'Один стакан прямо сейчас.', care: 'Если врач ограничил жидкость, следуй его совету.' },
+  { n: 'Упражнения на осанку', p: 'd', t: [['f', 840]], how: ['Встань к стене: затылок, лопатки и таз касаются её. Постой минуту.', 'Сведи лопатки, задержи на 5 секунд, повтори 10 раз.', 'Потянись макушкой вверх, плечи опусти.', 'Если работаешь сидя, вставай хотя бы раз в час.'], min: 'Одна минута у стены.', care: 'Если спина болит, упражнения лучше подобрать с врачом.' },
+  { n: 'Прогулка', p: 'e', t: [['f', 1080]], how: ['Выйди на 20–30 минут в удобном темпе.', 'Телефон убери в карман.', 'Выбери маршрут заранее, чтобы не раздумывать.'], min: 'Обойди вокруг дома за 5 минут.' },
+  { n: 'Зал', a: ['Тренировка'], p: 'e', t: [['f', 1110]], how: ['Собери сумку заранее.', 'Разминка: 5–10 минут.', 'Основная часть: 30–50 минут, между подходами отдыхай.', 'В конце растяжка и вода.'], min: 'Приди и сделай половину. Это тоже тренировка.', care: 'Вес прибавляй понемногу. При острой боли остановись.' },
+  { n: 'Массажный коврик', a: ['Коврик с иголками'], p: 'e', t: [['s', -90]], how: ['Положи коврик на ровное место.', 'Ляг медленно, в первые дни в тонкой футболке.', 'Начни с 5 минут, постепенно дойди до 15.', 'Вставай не спеша, через бок.'], min: 'Полежи 3 минуты.', care: 'Не ложись на повреждённую кожу. При диабете, плохой свёртываемости крови или беременности сначала спроси врача.' },
+  { n: 'Почитать', p: 'e', t: [['s', -45]], how: ['Положи книгу на подушку ещё днём.', 'Телефон оставь в другой комнате.', 'Читай 10–20 минут.'], min: 'Одна страница.' },
+  { n: 'Лечь вовремя', p: 'e', t: [['s', -15]], how: ['За час до сна убавь свет и убери экран.', 'Проветри комнату и подготовь вещи на утро.', 'Ложись в одно и то же время, даже в выходные.'], min: 'Отложи телефон и ляг, даже если ещё не хочется спать.' }
+];
+const guideOf = h => { const x = (h.name || '').trim().toLowerCase(), g = GUIDE.find(g => [g.n].concat(g.a || []).some(n => n.toLowerCase() === x)) || {}, own = (h.how || '').split('\n').map(l => l.trim()).filter(Boolean); return { p: g.p, t: g.t || [], how: own.length ? own : g.how || [], min: g.min || '', care: g.care || '' }; };
+const tmin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), tstr = m => { m = (m % 1440 + 1440) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); };
+// «09:00, 13:00 и 17:00»
+const timesText = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' и ' + a[a.length - 1] : a.join('');
+const atOf = h => (Array.isArray(h.at) ? h.at : []).filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t));
+// Какое время посоветовать: от подъёма и отбоя, указанных в распорядке
+const WAKE = '07:00', BED = '22:30', PER_DAYS = { 1: [6], 2: [2, 5], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6] };
+const suggest = (h, wake, bed) => guideOf(h).t.map(x => tstr(x[1] + (x[0] === 'w' ? tmin(wake || WAKE) : x[0] === 's' ? tmin(bed || BED) : 0))).sort();
+// Утро, день, вечер или любое время: по выбору человека, по напоминанию или по совету
+const DAYPARTS = [['m', 'Утро'], ['d', 'День'], ['e', 'Вечер'], ['a', 'В любое время']];
+const partOf = h => { if (h.part) return h.part; const t = atOf(h)[0]; return t ? (tmin(t) < 720 ? 'm' : tmin(t) < 1020 ? 'd' : 'e') : guideOf(h).p || 'a'; };
+const planned = (s, k) => { const key = h => DAYPARTS.findIndex(p => p[0] === partOf(h)) * 1e4 + tmin(atOf(h)[0] || suggest(h, s.set.wake, s.set.bed)[0] || '23:59'); return habitsOn(s, k).map((h, i) => [key(h), i, h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
+// Что делать сейчас и что дальше. Дела со временем: привычки этого дня недели и задачи
+function agenda(s, k, nowMs) {
+  const wd = (new Date(dnum(k) * 864e5).getUTCDay() + 6) % 7 + 1, m0 = dnum(k) * 864e5 - 3 * 36e5, L = [];
+  for (const h of planned(s, k)) { if (h.wd && h.wd.length && h.wd.indexOf(wd) < 0) continue; const done = isDone(s, k, h.id), full = h.per < 7 && weekCount(s, k, h.id) >= h.per; if (full && !done) continue; atOf(h).forEach(t => L.push({ id: h.id, name: h.name, h, t: m0 + tmin(t) * 6e4, done })); }
+  for (const a of tasksOf(s)) if (mskDay(a.t) === k || (!a.done && a.t < m0)) L.push({ id: a.id, name: a.x, task: true, t: a.t, done: !!a.done });
+  L.sort((a, b) => a.t - b.t); const open = L.filter(x => !x.done), past = open.filter(x => x.t <= nowMs), next = open.filter(x => x.t > nowMs);
+  const cur = past[past.length - 1] || null;
+  return { list: L, now: cur, next: next.filter(x => !cur || x.id !== cur.id)[0] || null };
+}
 function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
   d[id] = on ? t : -t;
@@ -148,7 +184,7 @@ function merge(a, b) {
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
 const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17, sent: 18, tasks: 19, pend: 20 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
-const VER = 5; // номер версии: поменяй его, когда меняешь код бота
+const VER = 6; // номер версии: поменяй его, когда меняешь код бота
 const props = () => PropertiesService.getScriptProperties();
 const sheet = () => SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0];
 
@@ -183,7 +219,7 @@ function deleteTestLinks() {
 }
 
 // Меню команд обновляется само, когда меняется код
-const MENU = [['today', 'Сегодня: привычки и задачи'], ['tasks', 'Мои задачи'], ['remind', 'Напоминания'], ['stats', 'Статистика'], ['help', 'Что я умею'], ['start', 'Личная ссылка на сайт'], ['stop', 'Выключить напоминания'], ['delete', 'Удалить мои данные']].map(c => ({ command: c[0], description: c[1] }));
+const MENU = [['today', 'Сегодня: привычки и задачи'], ['plan', 'Распорядок по часам'], ['tasks', 'Мои задачи'], ['remind', 'Напоминания'], ['stats', 'Статистика'], ['help', 'Что я умею'], ['start', 'Личная ссылка на сайт'], ['stop', 'Выключить напоминания'], ['delete', 'Удалить мои данные']].map(c => ({ command: c[0], description: c[1] }));
 function menu() { const v = MENU.map(c => c.command).join(), P = props(); if (P.getProperty('MENU') !== v && tg('setMyCommands', { commands: MENU }).ok) P.setProperty('MENU', v); }
 
 function tg(method, body) {
@@ -331,7 +367,7 @@ const link = k => props().getProperty('SITE').replace(/\/?$/, '/') + '#k=' + k;
 const B = (text, callback_data) => ({ text, callback_data }), cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const days = n => n + ' ' + plural(n, 'день', 'дня', 'дней');
-const timesOf = h => (Array.isArray(h.at) ? h.at : []).filter(isTime), daysOf = h => h.wd && h.wd.length ? h.wd : [1, 2, 3, 4, 5, 6, 7];
+const timesOf = atOf, daysOf = h => h.wd && h.wd.length ? h.wd : [1, 2, 3, 4, 5, 6, 7];
 const putCell = (row, col, v) => sheet().getRange(row, col + 1).setNumberFormat('@').setValue(v);
 const jsonOf = (v, d) => { try { return JSON.parse(v) || d; } catch (e) { return d; } };
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -344,16 +380,16 @@ function status(s, day) {
   if (!s.set.start) return 'Привычек пока нет. Выбери их на сайте или напиши: добавь привычку зарядка в 9:00.';
   if (h.sick) return `Болеешь ${h.sick}-й день. Отдыхай, серия в темпе (${days(t.run)}) подождёт.`;
   const b = broken(s, day), ice = b && b.can ? `\n\nСерия прервалась. Заморозка вернёт ${days(b.run)}, нужно заморозок: ${b.miss.length}.` : '';
-  const left = habitsOn(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name + (timesOf(x).length ? ', ' + timesOf(x).join(' и ') : ''));
+  const left = planned(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name + (timesOf(x).length ? ', ' + timesText(timesOf(x)) : ''));
   return `В темпе: ${days(t.run)}\nБез болезни: ${days(h.run)}` + (!c.n ? '' : `\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`)) + (left.length ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
 }
 function vToday(k, s, day, pre) {
   const t = Date.now(), end = (dnum(day) + 1) * 864e5 - 3 * 36e5, T = open(s).filter(a => a.t < end), n = dnum(day), sick = isSick(s, day), b = broken(s, day);
   const text = (pre || '') + status(s, day) + (T.length ? '\n\nЗадачи:\n' + T.slice(0, 15).map(a => `• ${a.x}, ${a.t < t ? 'срок прошёл: ' : ''}${taskWhen(a.t, t).toLowerCase()}`).join('\n') : '');
-  const rows = habitsOn(s, day).slice(0, 30).map(h => [B((isDone(s, day, h.id) ? '✅ ' : '⬜️ ') + cut(h.name, 40) + (h.per < 7 ? ` (${weekCount(s, day, h.id)} из ${h.per} за неделю)` : ''), 'c:' + n + ':' + h.id)]);
+  const rows = planned(s, day).slice(0, 30).map(h => [B((isDone(s, day, h.id) ? '✅ ' : '⬜️ ') + cut(h.name, 40) + (h.per < 7 ? ` (${weekCount(s, day, h.id)} из ${h.per} за неделю)` : ''), 'c:' + n + ':' + h.id)]);
   if (s.set.start) rows.push(sick ? [B('Выздоровел(а)', 'well')] : [B('Всё сделано', 'a:' + n), B('Я болею', 'sick')]);
   if (b && b.can) rows.push([B('Восстановить серию', 'ice')]);
-  rows.push([{ text: 'Открыть сайт', url: link(k) }]);
+  rows.push([B('Распорядок', 'v:plan'), { text: 'Открыть сайт', url: link(k) }]);
   return { text, kb: { inline_keyboard: rows } };
 }
 function vTasks(s, pre) {
@@ -368,7 +404,7 @@ function vTask(s, id, pre) {
 }
 const habitTimes = h => timesOf(h).length ? timesOf(h).join(', ') + (daysOf(h).length < 7 ? ' (' + daysOf(h).map(n => WD[n - 1]).join(', ') + ')' : '') : 'нет';
 function vRem(s, day, pre) {
-  const L = habitsOn(s, day).slice(0, 30);
+  const L = planned(s, day).slice(0, 30);
   return { text: (pre || '') + `Напоминания. Нажми, чтобы изменить. Время московское.\n\nУтром, список дел: ${s.set.m || 'нет'}\nВечером, если день ещё не в темпе: ${s.set.e || 'нет'}` + (L.length ? '\n\nПривычки:\n' + L.map(h => `• ${h.name}: ${habitTimes(h)}`).join('\n') : '') + (s.set.off ? '\n\nСейчас напоминания о привычках выключены.' : '') + '\n\nЗадачи со сроком лежат отдельно, в разделе «Задачи».',
     kb: { inline_keyboard: (s.set.off ? [[B('Включить напоминания', 'on')]] : []).concat([[B('Утром: ' + (s.set.m || 'нет'), 'g:m'), B('Вечером: ' + (s.set.e || 'нет'), 'g:e')]], L.map(h => [B(cut(h.name, 30) + ': ' + (timesOf(h).join(', ') || 'нет'), 'H:' + h.id)])) } };
 }
@@ -381,8 +417,21 @@ function vHabit(s, id, day, pre) {
   T.forEach(t => rows.push([B('Убрать ' + t, code(t))]));
   if (T.length < 6) { rows.push(['08:00', '12:00', '18:00', '21:00'].filter(t => T.indexOf(t) < 0).map(t => B('+ ' + t, code(t)))); rows.push([B('Другое время', 'ht:' + id)]); }
   if (T.length) { const d = WD.map((n, i) => B((D.indexOf(i + 1) >= 0 ? '✅ ' : '⬜️ ') + n, 'D:' + id + ':' + (i + 1))); rows.push(d.slice(0, 4), d.slice(4)); }
-  rows.push([B('Убрать привычку', 'hd:' + id), B('Назад', 'v:rem')]);
+  else if (suggest(h, s.set.wake, s.set.bed).length) rows.unshift([B('Поставить как советую: ' + suggest(h, s.set.wake, s.set.bed).join(', '), 'ps:' + id)]);
+  rows.push([B('Как делать', 'w:' + id)], [B('Убрать привычку', 'hd:' + id), B('Назад', 'v:rem')]);
   return { text: (pre || '') + `${h.name}${h.note ? ' (' + h.note + ')' : ''}, ${h.per === 7 ? 'каждый день' : h.per + ' ' + plural(h.per, 'раз', 'раза', 'раз') + ' в неделю'}\nНапоминания: ${habitTimes(h)}`, kb: { inline_keyboard: rows } };
+}
+// Распорядок: все дела дня по часам
+function vPlan(s, day, pre) {
+  const t = Date.now(), A = agenda(s, day, t), free = planned(s, day).filter(h => !timesOf(h).length), can = free.filter(h => suggest(h).length), at = x => hhmm(Math.floor((x.t + 3 * 36e5) / 6e4) % 1440);
+  const old = A.list.filter(x => x.t < dnum(day) * 864e5 - 3 * 36e5), L = A.list.filter(x => old.indexOf(x) < 0);
+  return { text: (pre || '') + 'Распорядок на сегодня' + (L.length ? '\n\n' + L.slice(0, 50).map(x => `${x.done ? '✅' : x === A.now ? '👉' : '▫️'} ${at(x)}  ${x.name}`).join('\n') : '\n\nПока ни у одного дела нет времени.') + (old.length ? '\n\nС прошлых дней: ' + old.map(x => x.name).join(', ') : '') + (free.length ? '\n\nБез времени: ' + free.map(h => h.name).join(', ') : ''),
+    kb: { inline_keyboard: (can.length ? [[B('Расставить время за меня', 'pl')]] : []).concat([[B('Отметить дела', 'v:today'), B('Изменить время', 'v:rem')]]) } };
+}
+function vHow(s, id, day) {
+  const h = habitsOn(s, day).find(x => x.id === id); if (!h) return vToday(null, s, day); const g = guideOf(h), tip = suggest(h, s.set.wake, s.set.bed);
+  return { text: h.name + '\n\nКогда: ' + (timesOf(h).length ? habitTimes(h) : tip.length ? 'время не выбрано, советую ' + tip.join(', ') : 'время не выбрано') + (h.note ? '\nЗаметка: ' + h.note : '') + (g.how.length ? '\n\nКак:\n' + g.how.map((x, i) => `${i + 1}. ${x}`).join('\n') : '\n\nШаги можно записать на сайте: «Мои привычки», «Изменить».') + (g.min ? '\n\nЕсли нет сил: ' + g.min : '') + (g.care ? '\n\nВажно: ' + g.care : ''),
+    kb: { inline_keyboard: [[B(isDone(s, day, id) ? '✅ Отмечено' : 'Сделано', 'h:' + id), B('Время', 'H:' + id)]] } };
 }
 function vStats(k, s, day) {
   const kb = { inline_keyboard: [[{ text: 'Подробнее на сайте', url: link(k) }]] }; if (!s.set.start) return { text: status(s, day), kb };
@@ -390,8 +439,8 @@ function vStats(k, s, day) {
   const runs = L.map(x => { const r = habitRun(s, x.id, day); return `• ${x.name}: ` + (x.per === 7 ? days(r.run) : `${r.run} ${plural(r.run, 'неделя', 'недели', 'недель')}, на этой ${weekCount(s, day, x.id)} из ${x.per}`); });
   return { text: `В темпе: ${days(te.run)}, рекорд ${te.best}\n` + (h.sick ? `Болеешь: ${h.sick}-й день` : `Без болезни: ${days(h.run)}, рекорд ${h.best}`) + seriesOf(s).map(x => `\n${x.name}: ${passed(t - x.t)}`).join('') + `\n\nЭтот месяц:\nДней в темпе: ${m.ok} из ${m.days}\nОтметок: ${m.done} из ${m.all}` + (m.all ? ` (${Math.round(m.done / m.all * 100)}%)` : '') + `\nСделано задач: ${m.tasks}\nЗаморозок осталось: ${freezesLeft(s, day)} из ${FREEZES}` + (runs.length ? '\n\nПодряд:\n' + runs.join('\n') : ''), kb };
 }
-const HELP = 'Пиши обычными словами. Например:\n\nЗадачи\n• завтра в 18:30 позвонить врачу\n• через 20 минут снять бельё\n• перенеси врача на 19:00\n• удали задачу врач\n\nПривычки\n• сделал зарядку\n• всё сделано\n• добавь привычку йога в 9:00\n• каждый понедельник в 10:00 планёрка\n\nСамочувствие\n• я заболел, я выздоровел\n\nСпросить\n• что осталось, мои задачи, напоминания, статистика\n\nКнопки внизу открывают то же самое.';
-const PAD = { keyboard: [[{ text: 'Сегодня' }, { text: 'Задачи' }], [{ text: 'Напоминания' }, { text: 'Статистика' }], [{ text: 'Помощь' }]], resize_keyboard: true, is_persistent: true };
+const HELP = 'Пиши обычными словами. Например:\n\nЗадачи\n• завтра в 18:30 позвонить врачу\n• через 20 минут снять бельё\n• перенеси врача на 19:00\n• удали задачу врач\n\nПривычки\n• сделал зарядку\n• всё сделано\n• добавь привычку йога в 9:00\n• каждый понедельник в 10:00 планёрка\n\nСамочувствие\n• я заболел, я выздоровел\n\nСпросить\n• распорядок, что сейчас делать, как делать зарядку\n• что осталось, мои задачи, напоминания, статистика\n\nКнопки внизу открывают то же самое.';
+const PAD = { keyboard: [[{ text: 'Сегодня' }, { text: 'Распорядок' }], [{ text: 'Задачи' }, { text: 'Напоминания' }], [{ text: 'Статистика' }, { text: 'Помощь' }]], resize_keyboard: true, is_persistent: true };
 
 // --- Напоминания ---
 function remind(u, row) {
@@ -423,8 +472,8 @@ function remindHabits(u, row, text) {
     if (times.length || at >= j.z[x.id]) due.push({ x, times });
   }
   if (!due.length) return;
-  const one = due.length === 1, r = tg('sendMessage', { chat_id: u[COL.chat], text: 'Пора: ' + (one ? '' : '\n• ') + due.map(({ x }) => x.name + (x.note ? ` (${x.note})` : '')).join('\n• '),
-    reply_markup: { inline_keyboard: due.map(({ x }) => [B(one ? 'Сделано' : 'Сделано: ' + cut(x.name, 30), 'h:' + x.id), B(one ? 'Через 30 минут' : 'Позже', 'z:' + x.id)]) } });
+  const one = due.length === 1, r = tg('sendMessage', { chat_id: u[COL.chat], text: 'Пора: ' + (one ? '' : '\n• ') + due.map(({ x }) => x.name + (x.note ? ` (${x.note})` : '')).join('\n• ') + (one && guideOf(due[0].x).min ? '\n\nЕсли нет сил: ' + guideOf(due[0].x).min : ''),
+    reply_markup: { inline_keyboard: due.map(({ x }) => [B(one ? 'Сделано' : 'Сделано: ' + cut(x.name, 30), 'h:' + x.id), B(one ? 'Через 30 минут' : 'Позже', 'z:' + x.id)]).concat(one && guideOf(due[0].x).how.length ? [[B('Как делать', 'w:' + due[0].x.id)]] : []) } });
   if (!r.ok && r.error_code !== 403) return;
   due.forEach(({ x, times }) => { times.forEach(t => j.s[x.id + '@' + t] = 1); delete j.z[x.id]; });
   putCell(row, COL.sent, JSON.stringify(j));
@@ -559,6 +608,7 @@ function onUpdate(up) {
     if (cmd === '/help') return send(HELP, PAD);
     if (cmd === '/tasks') return show(vTasks(st()));
     if (cmd === '/remind') return show(vRem(st(), day));
+    if (cmd === '/plan') return show(vPlan(st(), day));
     if (cmd === '/stats') return show(vStats(k, st(), day));
     if (!cb && !text) return send('Я понимаю только текст. Напиши словами, например: завтра в 18:30 позвонить врачу.', PAD);
     return cb ? press() : text[0] === '/' ? today(st()) : talk();
@@ -569,7 +619,7 @@ function onUpdate(up) {
       // День закрывается в 00:00. Нажатие, которое дошло до нас чуть позже полуночи, засчитываем до 00:03
       const dayFor = k0 => dnum(day) - dnum(k0) === 1 && night ? k0 : day;
       const closed = () => today(st(), 'Тот день уже закрыт. Вот сегодняшний:\n\n');
-      if (a === 'v') return show(id === 'tasks' ? vTasks(st()) : id === 'rem' ? vRem(st(), day) : id === 'stats' ? vStats(k, st(), day) : vToday(k, st(), day));
+      if (a === 'v') return show(id === 'tasks' ? vTasks(st()) : id === 'rem' ? vRem(st(), day) : id === 'plan' ? vPlan(st(), day) : id === 'stats' ? vStats(k, st(), day) : vToday(k, st(), day));
       if (a === 'cancel') { pend(null); return show({ text: 'Хорошо, отменил.' }); }
       if (a === 'new') return send('Напиши дело и время одним сообщением, например: завтра в 18:30 позвонить врачу.');
       if (a === 'on') return show(vRem(edit(s => { s.set = Object.assign({}, s.set, { off: false, u: Date.now() }); }), day, 'Включил.\n\n'));
@@ -607,6 +657,13 @@ function onUpdate(up) {
       if (a === 'n') { const p = jsonOf((sheet().getRange(1, 1, sheet().getLastRow(), COL.pend + 1).getDisplayValues().find(x => x[COL.chat] === chat) || [])[COL.pend], null); if (!p || p.q !== 'new') return show({ text: 'Напиши задачу ещё раз вместе со временем.' });
         const r = id === 'h' ? { t: t0 + 36e5 } : parseTask((p.pre ? p.pre + ' ' : '') + 'в ' + id.slice(0, 2) + ':' + id.slice(2), t0); if (!r || !r.t) return send(ERR[r && r.err] || ERR.time); pend(null); return create(p.x, r.t); }
       // Напоминания
+      if (a === 'w') { const v = vHow(st(), id, day); return send(v.text, v.kb); }
+      // Поставить время по совету: одной привычке (ps) или всем, у кого его нет (pl)
+      const fill = (s, h) => setHabit(s, h.id, { at: suggest(h, s.set.wake, s.set.bed), wd: h.per < 7 && !(h.wd && h.wd.length) ? PER_DAYS[h.per] : h.wd || [] });
+      if (a === 'ps') return show(vHabit(edit(s => habitsOn(s, day).filter(h => h.id === id && suggest(h).length).forEach(h => fill(s, h))), id, day, 'Поставил.\n\n'));
+      if (a === 'pl') { const go = s => planned(s, day).filter(h => !timesOf(h).length && suggest(h).length), s = st(), L = go(s); if (!L.length) return show(vPlan(s, day));
+        if (id !== '1') return show({ text: `Подъём в ${s.set.wake || WAKE}, отбой в ${s.set.bed || BED} (меняется на сайте, в распорядке). Советую так:\n\n` + L.map(h => `${suggest(h, s.set.wake, s.set.bed).join(', ')}  ${h.name}${h.per < 7 && !(h.wd && h.wd.length) ? ', ' + PER_DAYS[h.per].map(n => WD[n - 1]).join(', ') : ''}`).join('\n') + '\n\nВ это время я буду напоминать.', kb: { inline_keyboard: [[B('Поставить', 'pl:1'), B('Не надо', 'v:plan')]] } });
+        return show(vPlan(edit(s => go(s).forEach(h => fill(s, h))), day, 'Готово.\n\n')); }
       if (a === 'g') return show(vGen(st(), id));
       if (a === 'G') return show(vRem(edit(s => { const o = {}; o[id === 'm' ? 'm' : 'e'] = +v ? v.slice(0, 2) + ':' + v.slice(2) : v === '0' ? '' : v.slice(0, 2) + ':' + v.slice(2); s.set = Object.assign({}, s.set, o, { u: Date.now() }); }), day, 'Сохранил.\n\n'));
       if (a === 'gt') return ask({ q: 'gt', id }, 'Во сколько присылать? Например: 08:15.');
@@ -621,10 +678,10 @@ function onUpdate(up) {
 
     // Обычная речь
     function talk() {
-      const n = norm(text), has = re => re.test(' ' + n + ' '), menuKey = /^(сегодня|задачи|мои задачи|напоминания|статистика|помощь)$/.test(n);
+      const n = norm(text), has = re => re.test(' ' + n + ' '), menuKey = /^(сегодня|распорядок|задачи|мои задачи|напоминания|статистика|помощь)$/.test(n);
       const p = jsonOf((sheet().getRange(1, 1, sheet().getLastRow(), COL.pend + 1).getDisplayValues().find(x => x[COL.chat] === chat) || [])[COL.pend], null);
       if (p) pend(null);
-      if (n === 'сегодня') return today(st()); if (/^(мои )?задачи$/.test(n)) return show(vTasks(st())); if (n === 'напоминания') return show(vRem(st(), day)); if (n === 'статистика') return show(vStats(k, st(), day));
+      if (n === 'сегодня') return today(st()); if (/^(распорядок|расписание|план дня|мой день)( на сегодня| дня)?$/.test(n)) return show(vPlan(st(), day)); if (/^(мои )?задачи$/.test(n)) return show(vTasks(st())); if (n === 'напоминания') return show(vRem(st(), day)); if (n === 'статистика') return show(vStats(k, st(), day));
       if (has(/ (помощь|помоги|что ты умеешь|что умеешь|как пользоваться|команды) /)) return send(HELP, PAD);
       // Ответ на вопрос бота
       if (p && !menuKey && t0 - p.at < 15 * 6e4 && !/^(отмена|не надо|напомни|поставь|добавь|удали)/.test(n)) {
@@ -644,6 +701,12 @@ function onUpdate(up) {
       if (has(/ (заболел[аи]?|приболел[аи]?|я болею|болею) /) && !has(/ не (болею|заболел)/)) return today(edit(s => { if (s.set.start) setSick(s, day, true); }), 'Поправляйся. Серия на паузе.\n\n');
       if (/^(я )?(все )(сделано|готово|сделал[аи]?|выполнил[аи]?|выполнено)( на сегодня| сегодня)?$/.test(n)) return today(edit(s => habitsOn(s, day).filter(h => h.per === 7 && !isDone(s, day, h.id)).forEach(h => mark(s, day, h.id, true))), 'Отметил всё. ');
       const s0 = st(), choose = (L, q, f) => send(q, { inline_keyboard: L.slice(0, 8).map(x => [B(cut(x.name || x.x, 40), f(x))]).concat([[B('Отмена', 'cancel')]]) });
+      // «Как делать зарядку», «что сейчас делать»
+      if (/^(как|расскажи как|покажи как|подскажи как) (правильно )?(надо |нужно )?[а-я]+/.test(n) && !/ дела$/.test(n)) { const H = find(habitsOn(s0, day), text); if (H.length === 1) { const v = vHow(s0, H[0].id, day); return send(v.text, v.kb); } if (H.length) return choose(H, 'О какой привычке рассказать?', x => 'w:' + x.id); }
+      if (has(/ (сейчас|дальше|следующее|первым делом) /) && has(/ (что|чем|какое|делать) /)) {
+        const A = agenda(s0, day, t0), x = A.now || A.next; if (!x) return show(vPlan(s0, day)); const id = x.id, tm = hhmm(Math.floor((x.t + 3 * 36e5) / 6e4) % 1440);
+        return send((A.now ? 'Сейчас: ' : `Дальше, в ${tm}: `) + x.name + (A.now && A.next ? `\nПотом: ${A.next.name}, ${hhmm(Math.floor((A.next.t + 3 * 36e5) / 6e4) % 1440)}` : ''), { inline_keyboard: [[B('Сделано', (x.task ? 'd:' : 'h:') + id), x.task ? B('Изменить', 't:' + id) : B('Как делать', 'w:' + id)], [B('Весь распорядок', 'v:plan')]] });
+      }
       // Перенести или удалить
       let m = /^(?:перенеси|перенести|передвинь|отложи|сдвинь)(?: мне)?(?: задачу| напоминание)? (.+)$/i.exec(text.trim());
       if (m) {

@@ -18,11 +18,12 @@
 <div class="dayh"><h2 id="dt"></h2><button id="b-now" hidden>К сегодня</button></div>
 <div id="bar" aria-hidden="true"><div id="segs"></div><i id="goal"></i></div>
 <p id="st" role="status"></p>
+<div id="next" hidden></div>
 <div id="ice" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="snow" d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.8 4.5L12 6.700l2.2-2.2M9.8 19.5L12 17.3l2.2 2.2"/></svg><p id="icet"></p><button id="b-ice"></button></div>
 <div id="list"></div>
 <button id="b-add" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить привычку</b></button>
 <section id="tk"><h2>Задачи</h2><div id="tl"></div><button id="b-task" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить задачу</b></button></section>
-<div class="acts"><button id="b-sick"></button><button id="b-list">Мои привычки</button></div>
+<div class="acts"><button id="b-sick"></button><button id="b-list">Мои привычки</button><button id="b-plan">Распорядок дня</button></div>
 </div>
 <div id="side">
 <section id="runs"><h2>Мои серии</h2><div id="tiles"></div><div id="hruns"></div></section>
@@ -43,6 +44,8 @@
 <dialog id="d-list" aria-labelledby="lt"><h2 id="lt">Мои привычки</h2><div id="hl"></div>
 <div id="sugw"><h3>Добавить одним касанием</h3><div id="sug"></div></div>
 <form id="f-h"><h3 id="ht">Своя привычка</h3><label for="i-h">Название</label><input id="i-h" maxlength="50" required autocomplete="off"><label for="i-n">Заметка</label><input id="i-n" maxlength="70" autocomplete="off" placeholder="Например, после завтрака"><label for="i-p">Как часто</label><select id="i-p"><option value="7">Каждый день</option><option value="1">1 раз в неделю</option><option value="2">2 раза в неделю</option><option value="3">3 раза в неделю</option><option value="4">4 раза в неделю</option><option value="5">5 раз в неделю</option><option value="6">6 раз в неделю</option></select>
+<label for="i-w">Когда лучше делать</label><select id="i-w"><option value="">По времени напоминания</option><option value="m">Утром</option><option value="d">Днём</option><option value="e">Вечером</option><option value="a">В любое время</option></select>
+<label for="i-how">Как делать, каждый шаг с новой строки</label><textarea id="i-how" rows="3" maxlength="800"></textarea>
 <label for="i-t">Напомнить в Telegram</label><div id="ts"></div><div class="tadd"><input id="i-t" type="time"><button type="button" id="b-t">Добавить время</button></div><div id="wds" role="group" aria-label="Дни недели"></div><p id="tn"></p><button class="go" id="b-hs">Добавить</button></form><button data-x>Закрыть</button></dialog>
 
 <dialog id="d-set" aria-labelledby="sett"><h2 id="sett">Настройки</h2>
@@ -52,6 +55,10 @@
 <div id="tgt" hidden><label for="s-m">Утром</label><select id="s-m"></select><label for="s-e">Вечером, если день ещё не в темпе</label><select id="s-e"></select></div>
 <h3>Копия данных</h3><p id="cpy"></p><p>Файл пригодится, если сменишь телефон или очистишь браузер.</p><div class="acts"><button id="b-exp">Сохранить копию</button><button id="b-imp">Загрузить копию</button></div><input type="file" id="s-file" accept=".json,application/json" hidden>
 <button class="go" id="b-ss">Готово</button></dialog>
+<dialog id="d-how" aria-labelledby="hwt"><h2 id="hwt"></h2><div id="hw"></div><button class="go" id="b-hdone"></button><button class="wide" id="b-htime"></button><button class="wide" id="b-hedit">Изменить</button><button class="wide" data-x>Закрыть</button></dialog>
+<dialog id="d-plan" aria-labelledby="plt"><form id="f-plan"><h2 id="plt">Распорядок дня</h2><p>Укажи подъём и отбой, время для дел посчитается само. Любое можно поправить или оставить пустым.</p>
+<div class="when same"><div><label for="i-wake">Встаю в</label><input id="i-wake" type="time" required></div><div><label for="i-bed">Ложусь в</label><input id="i-bed" type="time" required></div></div><div id="pl"></div><p id="pln"></p>
+<button class="go">Сохранить распорядок</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
 <dialog id="d-task" aria-labelledby="tkt"><form id="f-task"><h2 id="tkt"></h2><label for="i-tx">Что сделать</label><input id="i-tx" maxlength="200" required autocomplete="off" placeholder="Например, позвонить врачу">
 <div class="when"><div><label for="i-td">Когда</label><input id="i-td" type="date" required></div><div><label for="i-tt">Время</label><input id="i-tt" type="time" required></div></div><p id="tkn"></p>
 <button class="go">Сохранить</button><button type="button" class="wide" id="b-tdel">Удалить задачу</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
