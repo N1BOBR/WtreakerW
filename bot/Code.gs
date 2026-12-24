@@ -336,8 +336,8 @@ function hooked() {
   P.setProperty('HOOKT', String(t + 10 * 6e4)); const api = deployed();
   if (on) {
     const i = tg('getWebhookInfo', {}).result || {}, bad = i.pending_update_count > 0 && i.last_error_date && t / 1000 - i.last_error_date < 900;
-    if (api && i.url && !bad) return true;
-    tg('deleteWebhook', {}); P.setProperty('HOOKON', '0'); if (bad) P.setProperty('HOOKT', String(t + 6 * 36e5)); return false;
+    if (api && !bad && i.url === api + '?hook=' + P.getProperty('HOOK')) return true; // адрес развертывания сменился: подключаемся заново
+    tg('deleteWebhook', {}); P.setProperty('HOOKON', '0'); if (bad) P.setProperty('HOOKT', String(t + 6 * 36e5)); if (bad || !api) return false;
   }
   if (!api) return false;
   let k = P.getProperty('HOOK'); if (!k) { k = hex(Utilities.getUuid() + Utilities.getUuid()).slice(0, 40); P.setProperty('HOOK', k); }
