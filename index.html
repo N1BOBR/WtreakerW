@@ -45,13 +45,18 @@
 </main>
 
 <dialog id="d-first" aria-labelledby="ft"><form method="dialog" id="f-first"><h2 id="ft">С чего начнём?</h2><p>Выбери 3–5 привычек. Остальные добавишь, когда эти войдут в ритм.</p>
-<label for="i-name">Как тебя зовут</label><input id="i-name" maxlength="30" autocomplete="given-name"><div id="pre"></div><button class="go" id="b-go" disabled>Начать</button></form></dialog>
+<label for="i-name">Как тебя зовут</label><input id="i-name" maxlength="30" autocomplete="given-name"><div id="pre"></div><button class="go" id="b-go" disabled>Начать</button><button type="button" class="wide" data-acc hidden>У меня уже есть аккаунт</button></form></dialog>
+
+<dialog id="d-acc" aria-labelledby="act"><form id="f-acc"><h2 id="act">Вход</h2><p>Твои привычки и серию видишь только ты.</p>
+<label for="a-n">Имя</label><input id="a-n" maxlength="30" required autocomplete="username" autocapitalize="off"><label for="a-p">Пароль, от 6 знаков</label><input id="a-p" type="password" minlength="6" maxlength="100" required autocomplete="current-password"><p id="acm" role="status"></p>
+<button class="go" value="login">Войти</button><button class="wide" value="reg">Создать аккаунт</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
 
 <dialog id="d-list" aria-labelledby="lt"><h2 id="lt">Мои привычки</h2><div id="hl"></div>
 <form id="f-h"><h3 id="ht">Новая привычка</h3><label for="i-h">Название</label><input id="i-h" maxlength="50" required autocomplete="off"><label for="i-n">Подсказка</label><input id="i-n" maxlength="70" autocomplete="off" placeholder="Например, 2 минуты"><label for="i-p">Как часто</label><select id="i-p"><option value="7">Каждый день</option><option value="1">1 раз в неделю</option><option value="2">2 раза в неделю</option><option value="3">3 раза в неделю</option><option value="4">4 раза в неделю</option><option value="5">5 раз в неделю</option><option value="6">6 раз в неделю</option></select><button class="go" id="b-hs">Добавить</button></form><button data-x>Закрыть</button></dialog>
 
 <dialog id="d-set" aria-labelledby="sett"><h2 id="sett">Настройки</h2>
 <label for="s-name">Имя</label><input id="s-name" maxlength="30"><label for="s-h">Не болею с</label><input id="s-h" type="date">
+<div id="acc" hidden><h3>Аккаунт</h3><p id="act2"></p><button class="wide" id="b-in" data-acc>Войти или создать аккаунт</button><button class="wide" id="b-out">Выйти</button></div>
 <h3>Напоминания в Telegram</h3><p>Время московское.</p><p id="tgp"></p><a id="tga" class="go" target="_blank" rel="noopener" hidden>Открыть бота</a>
 <div id="tgt" hidden><label for="s-m">Утром</label><select id="s-m"></select><label for="s-e">Вечером, если день ещё не в темпе</label><select id="s-e"></select></div>
 <h3>Копия данных</h3><p>Файл пригодится, если сменишь телефон или очистишь браузер.</p><div class="acts"><button id="b-exp">Сохранить копию</button><button id="b-imp">Загрузить копию</button></div><input type="file" id="s-file" accept=".json,application/json" hidden>

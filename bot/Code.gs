@@ -112,7 +112,7 @@ function merge(a, b) {
 // ===== Бот «В темпе» для Google Apps Script =====
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
-const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
+const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
 const props = () => PropertiesService.getScriptProperties();
 const sheet = () => SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0];
 
@@ -131,6 +131,19 @@ function setup() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(1).create();
   Logger.log('Готово. Бот: @' + me.result.username);
+}
+
+// Для проверки: 5 личных ссылок без Telegram. Запусти вручную, ссылки появятся в журнале выполнения
+function testLinks() {
+  locked(() => { for (let i = 1; i <= 5; i++) {
+    const n = 'тест ' + i, have = accounts().findIndex(a => a[0] === n);
+    if (have < 0) { if (!newRow('')) throw new Error('Мест больше нет'); sheet().getRange(users().length, COL.login + 1).setNumberFormat('@').setValue(n); }
+    Logger.log(n + ': ' + link(users()[have < 0 ? users().length - 1 : have][COL.key]));
+  } });
+}
+// Удаляет только тестовые ссылки, которым не задали пароль и не подключили Telegram
+function deleteTestLinks() {
+  locked(() => { for (let i = accounts().length - 1; i >= 0; i--) { const a = accounts()[i]; if (/^тест [1-5]$/.test(a[0]) && !a[1] && !users()[i][COL.chat]) sheet().deleteRow(i + 1); } });
 }
 
 function tg(method, body) {
@@ -152,16 +165,54 @@ function writeState(row, s) {
 function locked(f) { const l = LockService.getScriptLock(); l.waitLock(20000); try { const r = f(); SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); } }
 function change(chat, f) { return locked(() => { const row = users().findIndex(u => u[COL.chat] === String(chat)) + 1; if (!row) return null; const s = Object.assign(emptyState(), readState(row)); f(s); writeState(row, s); return s; }); }
 
+// --- Вход по имени и паролю. Пароль хранится только в виде хеша с солью и секретом из свойств скрипта ---
+const hex = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+function hashPass(p, salt) {
+  let sec = props().getProperty('PEPPER'); if (!sec) { sec = hex(Utilities.getUuid() + Utilities.getUuid()); props().setProperty('PEPPER', sec); }
+  let h = sec + salt + encodeURIComponent(p); for (let i = 0; i < 100; i++) h = hex(h + sec); return salt + ':' + h;
+}
+function newRow(chat) {
+  if (users().length >= MAX_USERS) return null;
+  const u = ['k' + hex(Utilities.getUuid() + Utilities.getUuid()).slice(0, 32), chat, '', '', '', ''], sh = sheet();
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setNumberFormat('@').setValues([u]); return u;
+}
+const accounts = () => { const sh = sheet(), n = sh.getLastRow(); return n ? sh.getRange(1, COL.login + 1, n, 2).getDisplayValues() : []; };
+function auth(q) {
+  const n = String(q.n || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е'), p = String(q.p || '');
+  if (!/^[a-zа-я0-9][a-zа-я0-9 ._-]{1,29}$/.test(n)) return { err: 'name' };
+  if (p.length < 6 || p.length > 100) return { err: 'pass' };
+  const cache = CacheService.getScriptCache(), i = accounts().findIndex(a => a[0] === n);
+  if (q.op === 'login') {
+    const f = 'fail' + encodeURIComponent(n), bad = +(cache.get(f) || 0);
+    if (bad >= 10) return { err: 'wait' }; // защита от подбора: пауза 15 минут
+    const real = i < 0 ? '' : accounts()[i][1];
+    if (!real || hashPass(p, real.split(':')[0]) !== real) { cache.put(f, String(bad + 1), 900); return { err: 'wrong' }; }
+    cache.remove(f); return { k: users()[i][COL.key] };
+  }
+  if (q.op !== 'reg') return { err: 'bad' };
+  // Если сайт уже связан с ботом, имя и пароль добавляются к тем же данным
+  let row = q.k ? users().findIndex(u => u[COL.key] === q.k) + 1 : 0;
+  if (q.k && !row) return { err: 'nokey' };
+  if (i >= 0 && i + 1 !== row) return { err: 'taken' };
+  if (!row) {
+    const c = +(cache.get('regs') || 0); if (c >= 20) return { err: 'wait' }; cache.put('regs', String(c + 1), 3600);
+    if (!newRow('')) return { err: 'full' }; row = users().length;
+  }
+  sheet().getRange(row, COL.login + 1, 1, 2).setNumberFormat('@').setValues([[n, hashPass(p, hex(Utilities.getUuid()).slice(0, 16))]]);
+  return { k: users()[row - 1][COL.key] };
+}
+
 // --- Сайт присылает данные и получает объединённые ---
 function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    if (!/^k[0-9a-f]{32}$/.test(q.k || '') || !q.state || typeof q.state !== 'object') out = { err: 'bad' };
+    if (q.op) out = locked(() => auth(q));
+    else if (!/^k[0-9a-f]{32}$/.test(q.k || '') || !q.state || typeof q.state !== 'object') out = { err: 'bad' };
     else out = locked(() => {
-      const row = users().findIndex(u => u[COL.key] === q.k) + 1; if (!row) return { err: 'nokey' };
+      const all = users(), row = all.findIndex(u => u[COL.key] === q.k) + 1; if (!row) return { err: 'nokey' };
       const s = merge(readState(row), q.state); writeState(row, s);
-      return { state: s };
+      return { state: s, login: accounts()[row - 1][0], tg: !!all[row - 1][COL.chat] };
     });
   } catch (x) { out = { err: 'fail' }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -207,13 +258,24 @@ function onUpdate(up) {
   let u = users().find(x => x[COL.chat] === chat);
   const cmd = cb ? cb.data : (msg.text || '').split(/[\s@]/)[0];
   if (cb) tg('answerCallbackQuery', { callback_query_id: cb.id });
+  // Сайт открыл бота кнопкой «Открыть бота»: связываем Telegram с уже созданным аккаунтом
+  const code = !cb && cmd === '/start' ? (/^\/start (k[0-9a-f]{32})$/.exec(msg.text) || [])[1] : null;
+  if (code && !(u && u[COL.key] === code)) {
+    const no = locked(() => {
+      const all = users(), r = all.findIndex(x => x[COL.key] === code), mine = all.findIndex(x => x[COL.chat] === chat);
+      if (r < 0) return null;
+      if (all[r][COL.chat]) return 'Этот аккаунт уже подключён к другому Telegram.';
+      if (mine >= 0 && (readState(mine + 1).set.start || accounts()[mine][0])) return 'К этому Telegram уже подключён другой аккаунт. Если он не нужен, удали его командой /delete и попробуй снова.';
+      sheet().getRange(r + 1, COL.chat + 1).setNumberFormat('@').setValue(chat);
+      if (mine >= 0) sheet().deleteRow(mine + 1);
+      return null;
+    });
+    if (no) return say(no);
+    u = users().find(x => x[COL.chat] === chat);
+  }
   if (!u) {
     if (cmd !== '/start') return say('Нажми /start, и я пришлю твою личную ссылку.');
-    u = locked(() => {
-      if (users().length >= MAX_USERS) return null;
-      const k = 'k' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()).slice(0, 16).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
-      const sh = sheet(), row = sh.getLastRow() + 1; sh.getRange(row, 1, 1, 6).setNumberFormat('@').setValues([[k, chat, '', '', '', '']]); return [k, chat, '', '', '', ''];
-    });
+    u = locked(() => newRow(chat));
     if (!u) return say('Пока мест больше нет.');
   }
   const k = u[COL.key], day = mskDay(Date.now());

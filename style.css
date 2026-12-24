@@ -59,6 +59,6 @@ input,select{width:100%;min-height:50px;border:1px solid var(--mut);border-radiu
 #pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}#pre button[aria-pressed=true]{background:var(--sun);color:#16214a}
 #hl div{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}#hl span{flex:1;overflow-wrap:anywhere}#hl button{padding:0 12px;font-size:15px}
 @media (max-width:380px){#hl div{gap:6px}#hl button{padding:0 8px}}
-#d-list>button{width:100%;margin-top:10px}
+#d-list>button,.wide{width:100%;margin-top:10px}
 #toast{position:fixed;inset:auto 16px 20px;max-width:440px;margin:auto;padding:16px 20px;border-radius:16px;background:var(--ink);color:var(--bg);font-weight:500;opacity:0;transform:translateY(20px);transition:.3s;pointer-events:none}#toast.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

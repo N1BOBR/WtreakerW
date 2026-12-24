@@ -1,16 +1,17 @@
 const fs=require('fs'),vm=require('vm'),A=require('assert');
 let clock=Date.UTC(2026,11,24,9,0);class FD extends Date{constructor(...a){a.length?super(...a):super(clock)}static now(){return clock}}
 // имитация Google Apps Script
-const cells={};const P={TOKEN:'t',SITE:'https://x.github.io/v'};let sent=[],ups=[];
-const sh={getLastRow:()=>Math.max(0,...Object.keys(cells).map(Number)),getMaxRows:()=>9,getMaxColumns:()=>9,deleteRow(r){delete cells[r]},
+const logs=[],cells={},cache={};const P={TOKEN:'t',SITE:'https://x.github.io/v'};let sent=[],ups=[];
+const sh={getLastRow:()=>Math.max(0,...Object.keys(cells).map(Number)),getMaxRows:()=>9,getMaxColumns:()=>9,deleteRow(r){const n=Math.max(...Object.keys(cells).map(Number));for(let i=r;i<n;i++)cells[i]=cells[i+1];delete cells[n]},
  getRange(r,c,h=1,w=1){const o={setNumberFormat:()=>o,setValue(v){return o.setValues([[v]])},setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(cells[r+i]??=[])[c+j]=String(y)}));return o},getValues:()=>Array.from({length:h},(_,i)=>Array.from({length:w},(_,j)=>cells[r+i]?.[c+j]??'')),getDisplayValues(){return o.getValues()}};return o}};
 const X={Date:FD,console,JSON,Math,Object,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>P[k]??null,setProperty:(k,v)=>P[k]=v})},
  SpreadsheetApp:{create:()=>({getSheets:()=>[sh],getId:()=>'id'}),openById:()=>({getSheets:()=>[sh]}),flush(){}},
- ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased:()=>({everyMinutes:()=>({create(){}})})})},Logger:{log(){}},
+ ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased:()=>({everyMinutes:()=>({create(){}})})})},Logger:{log:t=>logs.push(t)},
+ CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>cache[k]=v,remove:k=>delete cache[k]})},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
  ContentService:{MimeType:{},createTextOutput:t=>({setMimeType:()=>t})},
- Utilities:{getUuid:()=>'u'+Math.random(),DigestAlgorithm:{},computeDigest:(a,s)=>[...require('crypto').createHash('sha256').update(s).digest()].map(b=>b>127?b-256:b)},
+ Utilities:{getUuid:()=>'u'+Math.random(),DigestAlgorithm:{},Charset:{UTF_8:'u'},computeDigest:(a,s)=>[...require('crypto').createHash('sha256').update(s).digest()].map(b=>b>127?b-256:b)},
  UrlFetchApp:{fetch(u,o){const m=u.split('/').pop(),b=JSON.parse(o.payload);let r={ok:true,result:{username:'b'}};if(m=='getUpdates'){r.result=ups.filter(x=>x.update_id>=b.offset)}if(m=='sendMessage')sent.push(b);return{getContentText:()=>JSON.stringify(r),getResponseCode:()=>200}}}};
 vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,editHabit,habitsOn}',X);const E=X.E;
 const H=n=>Object.fromEntries(Array.from({length:n},(_,i)=>['h'+i,{name:'Дело'+i,note:'',per:7,order:i,from:'2026-11-20',u:1}]));
@@ -46,4 +47,17 @@ const t24=clock;clock=Date.UTC(2026,11,25,21,1);ups=[cb(3,'all',clock-36e5)];X.t
 clock=Date.UTC(2026,11,27,9);ups=[cb(4,'all',t24)];X.tick();A.match(sent.at(-1).text,/уже закрыт[\s\S]*вернёт 16 дней/);
 ups=[cb(5,'ice',clock)];X.tick();A.match(sent.at(-1).text,/В темпе: 16/);
 ups=[msg(6,'/stop')];X.tick();ups=[cb(7,'wipe',clock)];X.tick();A.equal(post(k,s).err,'nokey');
+// вход по имени и паролю
+const ask=q=>JSON.parse(X.doPost({postData:{contents:JSON.stringify(q)}}));
+const r1=ask({op:'reg',n:'Мама',p:'ромашка1'}),r2=ask({op:'reg',n:'Анна',p:'ромашка2'});A.match(r1.k,/^k[0-9a-f]{32}$/);A.notEqual(r1.k,r2.k);
+A.equal(ask({op:'reg',n:' мама ',p:'другой123'}).err,'taken');A.equal(ask({op:'reg',n:'=1+1',p:'ромашка1'}).err,'name');A.equal(ask({op:'reg',n:'Папа',p:'123'}).err,'pass');
+A.equal(ask({op:'login',n:'МАМА',p:'ромашка1'}).k,r1.k);A.equal(ask({op:'login',n:'мама',p:'ромашка2'}).err,'wrong');A.equal(ask({op:'login',n:'нетакого',p:'ромашка2'}).err,'wrong');
+post(r1.k,mk([T]));A.deepEqual(post(r2.k,E.emptyState()).state.habits,{});A.equal(post(r1.k,E.emptyState()).login,'мама');A(!JSON.stringify(cells).includes('ромашка'));
+ups=[msg(8,'/start '+r1.k)];X.tick();A(sent.at(-1).reply_markup.inline_keyboard[0][0].url.endsWith(r1.k));A.equal(post(r1.k,E.emptyState()).tg,true);
+ups=[msg(9,'/start '+r2.k)];X.tick();A.match(sent.at(-1).text,/уже подключён другой/);A.equal(post(r2.k,E.emptyState()).tg,false);
+for(let i=0;i<9;i++)ask({op:'login',n:'мама',p:'неверный'});A.equal(ask({op:'login',n:'мама',p:'ромашка1'}).err,'wait');
+// тестовые ссылки
+const before=JSON.stringify(cells);logs.length=0;X.testLinks();const L1=logs.splice(0);A.equal(new Set(L1).size,5);X.testLinks();A.deepEqual(logs.splice(0),L1);
+const tk=L1.map(l=>l.split('#k=')[1]);post(tk[0],mk([T]));A.deepEqual(post(tk[1],E.emptyState()).state.habits,{});A.equal(ask({op:'login',n:'тест 1',p:'ромашка1'}).err,'wrong');
+X.deleteTestLinks();A.equal(JSON.stringify(cells),before);
 console.log('all ok');

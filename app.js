@@ -18,6 +18,7 @@ if (hk) {
   save('vtempe-key', hk[1]); history.replaceState(null, '', location.pathname);
 }
 let key = hk ? hk[1] : load('vtempe-key');
+let acc = {}; try { if (key && !hk) acc = JSON.parse(load('vtempe-acc') || '{}'); } catch (e) {} // имя для входа и связь с Telegram
 
 const today = () => mskDay(Date.now());
 const fmt = (k, o) => new Date(dnum(k) * 864e5).toLocaleDateString('ru-RU', { timeZone: 'UTC', ...o });
@@ -28,17 +29,18 @@ function commit() { S = merge(S, stored()); if (!save('vtempe', JSON.stringify(S
 
 // Синхронизация с ботом. Без сети просто ждём следующего раза
 let busy = false, again = false;
-async function post(k, state) {
+const post = (k, state) => ask({ k, state });
+async function ask(q) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
-  try { return await (await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ k, state }), signal: c.signal })).json(); } finally { clearTimeout(t); }
+  try { return await (await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify(q), signal: c.signal })).json(); } finally { clearTimeout(t); }
 }
 async function sync() {
   if (!key || !CONFIG.api) return; if (busy) { again = true; return; } busy = true;
   try {
     const r = await post(key, S), before = JSON.stringify(S);
-    if (r.err === 'nokey') { key = null; save('vtempe-key', null); toast('Бот больше не помнит эту ссылку. Данные на устройстве на месте.'); }
+    if (r.err === 'nokey') { key = null; acc = {}; save('vtempe-key', null); toast('Аккаунт удалён или ссылка устарела. Данные на устройстве на месте.'); }
     else if (r.state) {
-      S = merge(S, r.state);
+      S = merge(S, r.state); acc = { login: r.login, tg: r.tg }; save('vtempe-acc', JSON.stringify(acc));
       for (const o of olds()) {
         const q = await post(o.k, o.s); if (!q.state && q.err !== 'nokey') continue;
         // Прежняя ссылка удалена командой /delete, а новая ещё пустая: это тот же человек
@@ -149,9 +151,26 @@ $('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').val
 const times = '<option value="">Не напоминать</option>' + Array.from({ length: 37 }, (_, i) => { const t = String(5 + (i >> 1)).padStart(2, '0') + (i % 2 ? ':30' : ':00'); return `<option>${t}</option>`; }).join('');
 $('s-m').innerHTML = $('s-e').innerHTML = times;
 $('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || '';
-  const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot; $('tgt').hidden = !(on && key);
-  $('tgp').textContent = !on ? 'Бот пока не подключён.' : key ? 'Бот подключён. Выбери, когда напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
+  const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot + (key ? '?start=' + key : ''); $('tgt').hidden = !(on && acc.tg); drawAcc();
+  $('tgp').textContent = !on ? 'Бот пока не подключён.' : acc.tg ? 'Бот подключён. Выбери, когда напоминать.' : key ? 'Открой бота и нажми «Старт», тогда он сможет напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
 $('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, u: Date.now() }; $('d-set').close(); commit(); };
+
+// Аккаунт: имя и пароль дают ключ к своим данным, дальше всё как с личной ссылкой
+function drawAcc() { $('acc').hidden = !CONFIG.api; $('b-in').textContent = acc.login ? 'Сменить имя или пароль' : key ? 'Задать имя и пароль' : 'Войти или создать аккаунт'; $('b-out').hidden = !key; $('act2').textContent = acc.login ? `Имя для входа: ${acc.login}` : key ? 'Придумай имя и пароль, чтобы войти на другом телефоне или компьютере.' : 'Сейчас данные только на этом устройстве. С аккаунтом они будут и на телефоне, и на компьютере.'; }
+document.querySelectorAll('[data-acc]').forEach(b => { b.onclick = () => { $('a-n').value = S.set.name || ''; $('a-p').value = ''; $('acm').textContent = ''; $('act').textContent = key ? 'Имя и пароль' : 'Вход'; document.querySelector('#f-acc [value=login]').hidden = !!key; document.querySelector('#f-acc [value=reg]').textContent = key ? 'Сохранить' : 'Создать аккаунт'; $('d-acc').showModal(); }; });
+document.querySelector('#d-first [data-acc]').hidden = !CONFIG.api;
+const ERR = { name: 'В имени можно буквы, цифры и пробел, от 2 знаков.', pass: 'Пароль нужен от 6 знаков.', wrong: 'Имя или пароль не подходят.', wait: 'Слишком много попыток. Подожди немного и попробуй снова.', taken: 'Это имя уже занято. Добавь к нему что-нибудь, например год.', full: 'Мест больше нет.' };
+$('f-acc').onsubmit = async e => {
+  e.preventDefault(); const op = key ? 'reg' : e.submitter?.value || 'login', bs = $('f-acc').querySelectorAll('button'); bs.forEach(b => b.disabled = true); $('acm').textContent = 'Секунду…';
+  let r = {}; try { r = await ask({ op, n: $('a-n').value, p: $('a-p').value, k: key || undefined }); } catch (x) {} bs.forEach(b => b.disabled = false);
+  if (!r.k) { $('acm').textContent = ERR[r.err] || 'Не получилось. Проверь интернет и попробуй ещё раз.'; return; }
+  if (op === 'login' && S.set.start && !confirm(`На этом устройстве уже есть отметки${S.set.name ? ' (' + S.set.name + ')' : ''}. Они твои? Нажми «ОК», чтобы добавить их в свой аккаунт.`)) { save('vtempe-backup', JSON.stringify(S)); S = emptyState(); save('vtempe', null); }
+  key = r.k; save('vtempe-key', key); $('d-acc').close(); if ($('d-set').open) $('d-set').close(); render(); toast(op === 'reg' ? 'Готово. Запомни имя и пароль.' : 'Вход выполнен.'); await sync(); if (!S.set.start && !$('d-first').open) $('d-first').showModal(); };
+$('b-out').onclick = async () => {
+  if (!acc.login && !confirm('Имя и пароль не заданы. Вернуться можно будет только по личной ссылке из бота. Выйти?')) return;
+  $('b-out').disabled = true; let r = {}; try { r = await post(key, S); } catch (x) {} $('b-out').disabled = false;
+  if (!r.state) return toast('Выйти пока нельзя: последние отметки не отправлены. Проверь интернет.');
+  S = emptyState(); ['vtempe', 'vtempe-acc', 'vtempe-key'].forEach(k => save(k, null)); location.reload(); };
 $('b-exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'v-tempe-' + T + '.json'; a.click(); };
 $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
