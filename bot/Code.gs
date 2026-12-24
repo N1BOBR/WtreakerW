@@ -197,7 +197,7 @@ function merge(a, b) {
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
 const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17, sent: 18, tasks: 19, pend: 20 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
-const VER = 10; // номер версии: поменяй его, когда меняешь код бота
+const VER = 11; // номер версии: поменяй его, когда меняешь код бота
 const props = () => PropertiesService.getScriptProperties();
 let sheet_, token_; // Google обнуляет их при каждом запуске
 const sheet = () => sheet_ || (sheet_ = SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0]);
@@ -399,7 +399,7 @@ const open = s => tasksOf(s).filter(a => !a.done);
 // --- Экраны бота: текст и кнопки ---
 function status(s, day, brief) {
   const h = health(s, day), t = tempo(s, day), c = score(s, day);
-  if (!s.set.start) return 'Привычек пока нет. Выбери их на сайте или напиши: добавь привычку зарядка в 9:00.';
+  if (!s.set.start) return 'Привычек пока нет. Напиши, например: добавь привычку зарядка в 9:00.\n\nЕсли на сайте они уже есть, значит, он со мной не связан. Открой на сайте настройки и нажми «Открыть бота».';
   if (h.sick) return `Болеешь ${h.sick}-й день. Отдыхай, серия в темпе (${days(t.run)}) подождёт.`;
   const b = broken(s, day), ice = b && b.can ? `\n\nСерия прервалась. Заморозка вернёт ${days(b.run)}, нужно заморозок: ${b.miss.length}.` : '';
   const left = planned(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name + (timesOf(x).length ? ', ' + timesText(timesOf(x)) : ''));
@@ -682,6 +682,8 @@ function onUpdate(up) {
         if (r < 0) return null;
         if (all[r][COL.chat]) return 'Этот аккаунт уже подключён к другому Telegram.';
         if (mine >= 0 && (readState(mine + 1).set.start || accounts()[mine][0])) return 'К этому Telegram уже подключён другой аккаунт. Если он не нужен, удали его командой /delete и попробуй снова.';
+        // Здесь ещё не было привычек, но могли быть задачи: переносим их
+        if (mine >= 0) writeState(r + 1, merge(readState(r + 1), readState(mine + 1)));
         putCell(r + 1, COL.chat, chat);
         if (mine >= 0) sheet().deleteRow(mine + 1);
         return null;
@@ -852,7 +854,14 @@ function onUpdate(up) {
       // «Напомни через 5 минут», а потом текст
       if (p && p.q === 'what' && t0 - p.at < 15 * 6e4 && !/^(отмена|не надо)$/.test(n)) return create(cut(text[0].toUpperCase() + text.slice(1), 200), Math.max(p.t, t0 + 6e4), p.o);
       if (/^(отмена|не надо)$/.test(n)) return send('Хорошо, отменил.', PAD);
-      if (has(/ (выздоровел[аи]?|поправил(ся|ась)|я здоров[а]?) /) || /^(я )?(уже |больше )?не болею( больше)?$/.test(n)) return today(edit(s => { if (s.set.start) setSick(s, day, false); }), 'С возвращением!\n\n');
+      // «Не болею уже 13 часов», «не болею с 20 декабря в 10:00»: ставим начало серии
+      const hl = /^(?:я )?(?:уже )?(?:не болею|здоров[а]?|без болезни)(?: уже)? (?:(\d+|час|день|неделю) ?(мин[а-я]*|час[а-я]*|ч|дн[а-я]*|день|нед[а-я]*|мес[а-я]*)?|с (.+))$/.exec(norm(text.replace(/(\d{1,2})\.(0?[1-9]|1[0-2])(?:\.\d{2,4})?(?!\d)/g, (m, d, mo) => d + ' ' + MONTHS[mo - 1])));
+      if (hl) {
+        let t = null; if (hl[3]) { const w = hl[3] === 'вчера' ? { t: dnum(day) * 864e5 - 27 * 36e5 } : hl[3] === 'утра' ? { t: dnum(day) * 864e5 + 5 * 36e5 } : parseTask((/^\d{1,2}(:\d\d)?( утра| дня| вечера)?$/.test(hl[3]) ? 'в ' + hl[3] : hl[3] + (/ в \d|:\d\d/.test(hl[3]) ? '' : ' в 00:00')), t0 - (/^\d{1,2}(:\d\d)?( |$)(?!янв|фев|мар|апр|ма|июн|июл|авг|сен|окт|ноя|дек)/.test(hl[3]) ? 864e5 : 364 * 864e5)); if (w && w.t) { t = w.t; while (t > t0) t -= 365 * 864e5; } }
+        else { const k0 = +hl[1] || 1, z = (hl[2] || hl[1]); t = t0 - k0 * (/^мин/.test(z) ? 6e4 : /^ч/.test(z) ? 36e5 : /^нед/.test(z) ? 7 * 864e5 : /^мес/.test(z) ? 30 * 864e5 : 864e5); }
+        if (t && t <= t0) { const s = edit(s => { setSick(s, day, false); s.set = Object.assign({}, s.set, { healthy: mskDay(t), healthyT: tstr(Math.floor((t + 3 * 36e5) / 6e4) % 1440), u: Math.max(t0, (s.set.u || 0) + 1) }); }), at = taskWhen(t, t0).toLowerCase(), H = healthNow(s, day, t0); return send(`Записал. Без болезни: ${H.text}, начало: ${at}.`, s.set.start ? undefined : PAD); }
+      }
+      if (has(/ (выздоровел[аи]?|поправил(ся|ась)|я здоров[а]?) /) || /^(я )?(уже |больше )?не болею( больше)?$/.test(n)) { const ill = health(st(), day).sick; return today(edit(s => { if (s.set.start) setSick(s, day, false); }), ill ? 'С возвращением!\n\n' : 'Отлично, так держать!\n\n'); }
       if (has(/ (заболел[аи]?|приболел[аи]?|я болею|болею) /) && !has(/ не (болею|заболел)/)) return today(edit(s => { if (s.set.start) setSick(s, day, true); }), 'Поправляйся. Серия на паузе.\n\n');
       if (/^(я )?(все )(сделано|готово|сделал[аи]?|выполнил[аи]?|выполнено)( на сегодня| сегодня)?$/.test(n)) return today(edit(s => habitsOn(s, day).filter(h => h.per === 7 && !isDone(s, day, h.id)).forEach(h => mark(s, day, h.id, true))), 'Отметил всё. ');
       const s0 = st(), choose = (L, q, f) => send(q, { inline_keyboard: L.slice(0, 8).map(x => [B(cut(x.name || x.x, 40), f(x))]).concat([[B('Отмена', 'cancel')]]) });
@@ -868,7 +877,7 @@ function onUpdate(up) {
       }
       if (/^(а )?сколько( я)?( уже)?( дней| времени)? /.test(n + ' ')) {
         const S = find(seriesOf(s0), text), H = habitsOn(s0, day).filter(h => find([h], text).length), he = health(s0, day), te = tempo(s0, day);
-        if (S.length) return send(S.map(x => `${x.name}: ${run(x)}`).join('\n')); if (has(/ (болею|болезн|здоров)/)) return send(he.sick ? `Болеешь ${he.sick}-й день.` : `Без болезни: ${healthNow(s0, day, t0).text}. Рекорд: ${days(healthNow(s0, day, t0).best)}.`);
+        if (S.length) return send(S.map(x => `${x.name}: ${run(x)}`).join('\n')); if (has(/ (болею|болезн|здоров)/)) return send(he.sick ? `Болеешь ${he.sick}-й день.` : `Без болезни: ${healthNow(s0, day, t0).text}.` + (healthNow(s0, day, t0).best ? ` Рекорд: ${days(healthNow(s0, day, t0).best)}.` : ''));
         if (has(/ осталось /)) return today(s0); if (H.length === 1) { const r = habitRun(s0, H[0].id, day); return send(`${H[0].name}: ` + (H[0].per === 7 ? days(r.run) : r.run + ' ' + plural(r.run, 'неделя', 'недели', 'недель')) + ` подряд, всего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}.`); }
         if (has(/ (темп|темпе|подряд|серия) /)) return send(`В темпе: ${days(te.run)}. Рекорд: ${days(te.best)}.`);
       }
