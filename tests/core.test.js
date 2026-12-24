@@ -2,11 +2,11 @@ const fs=require('fs'),vm=require('vm'),A=require('assert');
 let clock=Date.UTC(2026,11,24,9,0);class FD extends Date{constructor(...a){a.length?super(...a):super(clock)}static now(){return clock}}
 // имитация Google Apps Script
 const logs=[],cells={},cache={};const P={TOKEN:'t',SITE:'https://x.github.io/v'};let sent=[],ups=[];
-const sh={getLastRow:()=>Math.max(0,...Object.keys(cells).map(Number)),getMaxRows:()=>9,getMaxColumns:()=>9,deleteRow(r){const n=Math.max(...Object.keys(cells).map(Number));for(let i=r;i<n;i++)cells[i]=cells[i+1];delete cells[n]},
- getRange(r,c,h=1,w=1){const o={setNumberFormat:()=>o,setValue(v){return o.setValues([[v]])},setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(cells[r+i]??=[])[c+j]=String(y)}));return o},getValues:()=>Array.from({length:h},(_,i)=>Array.from({length:w},(_,j)=>cells[r+i]?.[c+j]??'')),getDisplayValues(){return o.getValues()}};return o}};
+const mkSheet=(cells,name)=>({getName:()=>name,setName(n){name=n;return this},copyTo(){const c=mkSheet(JSON.parse(JSON.stringify(cells)),'?');sheets.push(c);return c},getLastRow:()=>Math.max(0,...Object.keys(cells).map(Number)),getMaxRows:()=>9,getMaxColumns:()=>9,deleteRow(r){const n=Math.max(...Object.keys(cells).map(Number));for(let i=r;i<n;i++)cells[i]=cells[i+1];delete cells[n]},
+ getRange(r,c,h=1,w=1){const o={setNumberFormat:()=>o,setValue(v){return o.setValues([[v]])},setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(cells[r+i]??=[])[c+j]=String(y)}));return o},getValues:()=>Array.from({length:h},(_,i)=>Array.from({length:w},(_,j)=>cells[r+i]?.[c+j]??'')),getDisplayValues(){return o.getValues()}};return o}});const sheets=[];const sh=mkSheet(cells,'Лист1');sheets.push(sh);
 const X={Date:FD,console,JSON,Math,Object,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>P[k]??null,setProperty:(k,v)=>P[k]=v})},
- SpreadsheetApp:{create:()=>({getSheets:()=>[sh],getId:()=>'id'}),openById:()=>({getSheets:()=>[sh]}),flush(){}},
+ SpreadsheetApp:{create:()=>({getSheets:()=>sheets,getId:()=>'id'}),openById:()=>({getSheets:()=>sheets.slice(),deleteSheet:s=>sheets.splice(sheets.indexOf(s),1)}),flush(){}},
  ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased:()=>({everyMinutes:()=>({create(){}})})})},Logger:{log:t=>logs.push(t)},
  CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>cache[k]=v,remove:k=>delete cache[k]})},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
@@ -34,10 +34,17 @@ E.editHabit(s,'2026-12-25','h3',{per:7});A.deepEqual(['2026-12-23',T,'2026-12-25
 s=mk(R('2026-12-10','2026-12-23'));s.set.healthy='2025-01-01';a=E.emptyState();a.habits.h0={name:'Дело0',note:'',per:7,order:0,from:T,u:9};a.set={start:T,healthy:T,name:'Мама',u:9};
 for(const m of[E.merge(s,a),E.merge(a,s)]){A.equal(E.tempo(m,T).run,14);A.equal(m.set.start,'2026-11-20');A.equal(m.set.healthy,'2025-01-01');A.equal(m.habits.h0.from,'2026-11-20')}
 // серии отдельных привычек: дни, пауза на болезнь, недели для зала
-s=mk(R('2026-12-10','2026-12-23'));A.deepEqual({...E.habitRun(s,'h0',T)},{run:14,best:14,total:14});A.equal(E.habitRun(s,'h3',T).run,0);A.equal(E.habitRun(s,'h0','2026-12-25').run,0);
+s=mk(R('2026-12-10','2026-12-23'));A.deepEqual({...E.habitRun(s,'h0',T)},{run:14,best:14,total:14,from:'2026-12-10'});A.equal(E.habitRun(s,'h3',T).run,0);A.equal(E.habitRun(s,'h0','2026-12-25').run,0);
 s.sick.a={from:'2026-12-24',to:'2026-12-24',u:1};A.equal(E.habitRun(s,'h0','2026-12-25').run,14);
 s=mk([]);s.habits.gym={name:'Зал',per:3,order:9,from:'2026-12-01',u:1};for(const d of['01','03','05','07','09','11','14','16','18','22'])E.mark(s,'2026-12-'+d,'gym',true);
-A.deepEqual({...E.habitRun(s,'gym',T)},{run:3,best:3,total:10});A.equal(E.habitRun(s,'gym','2026-12-28').run,0);s.sick.a={from:'2026-12-23',to:'2026-12-27',u:1};A.equal(E.habitRun(s,'gym','2026-12-28').run,3);
+A.deepEqual({...E.habitRun(s,'gym',T)},{run:3,best:3,total:10,from:'2026-12-01'});A.equal(E.habitRun(s,'gym','2026-12-28').run,0);s.sick.a={from:'2026-12-23',to:'2026-12-27',u:1};A.equal(E.habitRun(s,'gym','2026-12-28').run,3);
+// своё начало серии: дни до сайта засчитываются, пропуски на сайте остаются пропусками
+s=mk(R('2026-11-20','2026-12-23'));A.deepEqual({...E.tempo(s,T)},{run:34,best:34,from:'2026-11-20'});s.set.since='2026-11-10';A.deepEqual({...E.tempo(s,T)},{run:44,best:44,from:'2026-11-10'});
+s.set.since='2026-12-20';A.deepEqual({...E.tempo(s,T)},{run:4,best:30,from:'2026-12-20'});
+s=mk(R('2026-12-10','2026-12-23'));s.set.since='2026-11-10';A.equal(E.tempo(s,T).run,14);
+s=mk(R('2026-11-21','2026-11-22'));s.set.since='2026-11-10';b=E.broken(s,'2026-11-23');A.deepEqual([b.run,b.can],[12,true]);
+s=mk(R('2026-11-20','2026-12-23'));s.habits.h0.since='2026-11-10';A.equal(E.habitRun(s,'h0',T).run,44);
+s.habits.gym={name:'Зал',per:1,order:9,from:'2026-12-14',since:'2026-11-30',u:1};E.mark(s,'2026-12-14','gym',true);A.equal(E.habitRun(s,'gym',T).run,3);
 // начало Code.gs это копия core.js
 A(fs.readFileSync('bot/Code.gs','utf8').startsWith(fs.readFileSync('core.js','utf8')),'Code.gs не совпадает с core.js');
 // бот
@@ -65,4 +72,8 @@ for(let i=0;i<9;i++)ask({op:'login',n:'мама',p:'неверный'});A.equal(
 const before=JSON.stringify(cells);logs.length=0;X.testLinks();const L1=logs.splice(0);A.equal(new Set(L1).size,5);X.testLinks();A.deepEqual(logs.splice(0),L1);
 const tk=L1.map(l=>l.split('#k=')[1]);post(tk[0],mk([T]));A.deepEqual(post(tk[1],E.emptyState()).state.habits,{});A.equal(ask({op:'login',n:'тест 1',p:'ромашка1'}).err,'wrong');
 X.deleteTestLinks();A.equal(JSON.stringify(cells),before);
+// копии раз в 12 часов
+sheets.length=1;P.COPY='0';const t0=clock;X.tick();X.tick();A.equal(sheets.length,2);A.match(sheets[1].getName(),/^Копия 2026-12-27 \d\d-\d\d$/);clock+=11*36e5;X.tick();A.equal(sheets.length,2);
+for(let i=0;i<16;i++){clock+=12*36e5+1;X.tick()}A.equal(sheets.length,15);
+const kk=r1.k;A(sheets.slice(1).every(s=>s.getRange(1,1,s.getLastRow(),1).getDisplayValues().some(r=>r[0]===kk)));ups=[cb(10,'wipe',clock)];X.tick();A.equal(post(kk,s).err,'nokey');A(sheets.every(s=>!s.getRange(1,1,Math.max(1,s.getLastRow()),1).getDisplayValues().some(r=>r[0]===kk)));clock=t0;
 console.log('all ok');

@@ -13,7 +13,10 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const save = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 let S = emptyState();
-const stored = () => { try { return merge(emptyState(), JSON.parse(load('vtempe') || '{}')); } catch (e) { return emptyState(); } };
+// Копия на устройстве раз в 12 часов. Если основная запись пропала или испортилась, берём копию
+const copies = () => { try { return JSON.parse(load('vtempe-copy') || '[]'); } catch (e) { return []; } };
+const stored = () => { try { const t = load('vtempe'); if (t) return merge(emptyState(), JSON.parse(t)); } catch (e) {} try { return merge(emptyState(), (copies()[0] || {}).s || {}); } catch (e) { return emptyState(); } };
+const backup = () => { const c = copies(); if (S.set.start && !(c[0] && Date.now() - c[0].t < 12 * 36e5)) save('vtempe-copy', JSON.stringify([{ t: Date.now(), s: S }, ...c].slice(0, 2))); };
 S = stored();
 // Личная ссылка из бота: #k=ключ
 const hk = /^#k=(k[0-9a-f]{32})$/.exec(location.hash);
@@ -21,7 +24,7 @@ const olds = () => { try { return JSON.parse(load('vtempe-old') || '[]'); } catc
 if (hk) {
   const was = load('vtempe-key');
   // Другая ссылка: данные не смешиваем, прежние откладываем и отправим по прежней ссылке
-  if (was && was !== hk[1]) { save('vtempe-old', JSON.stringify([...olds(), { k: was, s: S }])); S = emptyState(); save('vtempe', null); }
+  if (was && was !== hk[1]) { save('vtempe-old', JSON.stringify([...olds(), { k: was, s: S }])); S = emptyState(); save('vtempe', null); save('vtempe-copy', null); }
   save('vtempe-key', hk[1]); history.replaceState(null, '', location.pathname);
 }
 let key = hk ? hk[1] : load('vtempe-key');
@@ -79,20 +82,33 @@ function countUp(el, to) {
   const t0 = performance.now(), f = n => { const t = Math.min(1, Math.max(0, (n - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - t, 3))); if (t < 1) cnt = requestAnimationFrame(f); }; el.textContent = 0; cnt = requestAnimationFrame(f);
 }
 const days = n => plural(n, 'день', 'дня', 'дней'), weeks = n => plural(n, 'неделя', 'недели', 'недель');
-let tilesWas = '';
-function drawRuns(te, he) {
-  const tile = (cls, name, n, unit, sub, extra = '') => `<div class="tile ${cls}"><h3>${esc(name)}</h3><p class="n"><b>${n}</b> ${unit}</p>${extra}<p class="s">${sub}</p></div>`;
-  const rec = (n, u) => n ? `Рекорд: ${n} ${u}` : 'Всё впереди', L = habitsOn(S, T);
-  let h = tile('t-sun', 'В темпе', te.run, days(te.run) + ' подряд', rec(te.best, days(te.best)))
-    + (he.sick ? tile('t-ill', 'Болею', he.sick, days(he.sick), 'Серии на паузе. Отдыхай') : tile('t-ok', 'Без болезни', he.run, days(he.run), rec(he.best, days(he.best))));
+// Круг серии: 24 деления это часы сегодняшнего дня, у недельной привычки деления это разы за неделю
+const hour = () => new Date(Date.now() + 3 * 36e5).getUTCHours();
+const ring = (n, all, on, unit, live) => `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<circle cx="60" cy="60" r="53" pathLength="${all * 10}" stroke-dasharray="${all > 12 ? 7 : 9} ${all * 10}" transform="rotate(${i / all * 360 - 90} 60 60)" class="${i < on ? 'on' : live && i === on ? 'cur' : ''}" style="--i:${i}"/>`).join('')}</svg><p><b class="${n > 999 ? 'xs' : n > 99 ? 'sm' : ''}">${n}</b>${unit}</p></div>`;
+const since = k => k ? 'с ' + fmt(k, { day: 'numeric', month: 'long', ...(k.slice(0, 4) === T.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(' г.', '') : 'ещё не началась';
+let tilesWas = '', hourWas = -1;
+function drawRuns(te = tempo(S, T), he = health(S, T)) {
+  const H = hourWas = hour(), rec = (n, u) => n ? `Рекорд: ${n} ${u}` : 'Всё впереди', L = habitsOn(S, T);
+  const card = (cls, ses, name, circle, a, b) => `<button class="ses ${cls}" ${ses ? `data-ses="${esc(ses)}"` : 'disabled'}><span class="nm">${esc(name)}</span>${circle}<span class="tx"><strong>${a}</strong><span>${b}</span>${ses ? '<u>Изменить начало</u>' : ''}</span></button>`;
+  const day = `Сегодня ${H}/24 ч`;
+  let h = card('s-tempo', '*tempo', 'В темпе', ring(te.run, 24, H, days(te.run), 1), day, `${cap(since(te.from))}<br>${rec(te.best, days(te.best))}`)
+    + (he.sick ? card('s-ill', '', 'Болею', ring(he.sick, 24, H, days(he.sick), 1), day, 'Серии на паузе, отдыхай') : card('s-ok', '*health', 'Без болезни', ring(he.run, 24, H, days(he.run), 1), day, `${cap(since(dstr(dnum(T) - he.run + 1)))}<br>${rec(he.best, days(he.best))}`));
   for (const x of L.filter(x => x.per < 7)) { const r = habitRun(S, x.id, T), w = weekCount(S, T, x.id);
-    h += tile('t-gym', x.name, r.run, weeks(r.run) + ' подряд', `${w} из ${x.per} на этой неделе. Всего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}`, `<div class="ws">${Array.from({ length: x.per }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</div>`); }
+    h += card('s-week', x.id, x.name, ring(r.run, x.per, w, weeks(r.run)), `${w} из ${x.per} на этой неделе`, `${cap(since(r.from))}<br>${r.total ? `${r.best ? rec(r.best, weeks(r.best)) + ', в' : 'В'}сего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}` : 'Всё впереди'}`); }
   const rows = L.filter(x => x.per === 7).map(x => { const r = habitRun(S, x.id, T);
     const dots = Array.from({ length: 7 }, (_, i) => { const k = dstr(dnum(T) - 6 + i); return `<i class="${k < x.from ? 'no' : isSick(S, k) ? 'sick' : isDone(S, k, x.id) ? 'on' : isFrozen(S, k) ? 'ice' : ''}"></i>`; }).join('');
-    return `<div class="hr"><span><b>${esc(x.name)}</b><small>${rec(r.best, days(r.best))}</small></span><span class="tr" aria-hidden="true">${dots}</span><span class="hn"><b>${r.run}</b> ${days(r.run)}</span></div>`; }).join('');
-  if (tilesWas !== h + rows) { tilesWas = h + rows; $('tiles').innerHTML = h; $('hruns').innerHTML = rows; }
+    return `<button class="hr" data-ses="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${r.run ? cap(since(r.from)) : rec(r.best, days(r.best))}</small></span><span class="tr" aria-hidden="true">${dots}</span><span class="hn"><b>${r.run}</b> ${days(r.run)}</span></button>`; }).join('');
+  if (tilesWas !== h + rows) { const f = document.activeElement?.dataset?.ses; $('runs').classList.toggle('first', !tilesWas); tilesWas = h + rows; $('tiles').innerHTML = h; $('hruns').innerHTML = rows; if (f) [...$('runs').querySelectorAll('[data-ses]')].find(e => e.dataset.ses === f)?.focus({ preventScroll: true }); }
   $('runs').hidden = !S.set.start;
 }
+// Начало серии можно поправить, записанные дни при этом не меняются
+let ses = null;
+$('runs').onclick = e => { const b = e.target.closest('[data-ses]'); if (!b) return; roll(); ses = b.dataset.ses; const h = S.habits[ses], name = ses === '*tempo' ? 'В темпе' : ses === '*health' ? 'Без болезни' : h.name;
+  const own = ses === '*tempo' ? S.set.start : ses === '*health' ? '' : h.from, cur = ses === '*tempo' ? tempo(S, T).from || S.set.since : ses === '*health' ? dstr(dnum(T) - health(S, T).run + 1) : habitRun(S, ses, T).from || h.since;
+  $('ses').textContent = name; $('i-ses').max = T; $('i-ses').value = cur || T; $('sesn').textContent = own ? `Дни на сайте записаны с ${fmt(own, { day: 'numeric', month: 'long' })}. Они не меняются: если там есть пропуск, серия считается после него.` : 'Если на сайте была отмечена болезнь, дни считаются после неё.'; $('d-ses').showModal(); };
+$('f-ses').onsubmit = e => { e.preventDefault(); roll(); const v = $('i-ses').value, u = Date.now(); if (!v || v > T || v < '1900-01-01') return toast('Выбери дату не позже сегодняшней.');
+  if (ses === '*tempo') S.set = { ...S.set, since: v, u }; else if (ses === '*health') S.set = { ...S.set, healthy: v, u }; else S.habits[ses] = { ...S.habits[ses], since: v, u };
+  $('d-ses').close(); commit(); toast('Начало серии сохранено.'); };
 
 let shown = null;
 function render() {
@@ -182,7 +198,7 @@ $('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').val
 const times = '<option value="">Не напоминать</option>' + Array.from({ length: 37 }, (_, i) => { const t = String(5 + (i >> 1)).padStart(2, '0') + (i % 2 ? ':30' : ':00'); return `<option>${t}</option>`; }).join('');
 $('s-m').innerHTML = $('s-e').innerHTML = times;
 $('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || '';
-  const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot + (key ? '?start=' + key : ''); $('tgt').hidden = !(on && acc.tg); drawAcc();
+  const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot + (key ? '?start=' + key : ''); $('tgt').hidden = !(on && acc.tg); drawAcc(); backup(); const c = copies()[0]; $('cpy').textContent = c ? `Копия сохраняется сама каждые 12 часов. Последняя: ${new Date(c.t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   $('tgp').textContent = !on ? 'Бот пока не подключён.' : acc.tg ? 'Бот подключён. Выбери, когда напоминать.' : key ? 'Открой бота и нажми «Старт», тогда он сможет напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
 $('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, u: Date.now() }; $('d-set').close(); commit(); };
 
@@ -195,19 +211,19 @@ $('f-acc').onsubmit = async e => {
   e.preventDefault(); const op = key ? 'reg' : e.submitter?.value || 'login', bs = $('f-acc').querySelectorAll('button'); bs.forEach(b => b.disabled = true); $('acm').textContent = 'Секунду…';
   let r = {}; try { r = await ask({ op, n: $('a-n').value, p: $('a-p').value, k: key || undefined }); } catch (x) {} bs.forEach(b => b.disabled = false);
   if (!r.k) { $('acm').textContent = ERR[r.err] || 'Не получилось. Проверь интернет и попробуй ещё раз.'; return; }
-  if (op === 'login' && S.set.start && !confirm(`На этом устройстве уже есть отметки${S.set.name ? ' (' + S.set.name + ')' : ''}. Они твои? Нажми «ОК», чтобы добавить их в свой аккаунт.`)) { save('vtempe-backup', JSON.stringify(S)); S = emptyState(); save('vtempe', null); }
+  if (op === 'login' && S.set.start && !confirm(`На этом устройстве уже есть отметки${S.set.name ? ' (' + S.set.name + ')' : ''}. Они твои? Нажми «ОК», чтобы добавить их в свой аккаунт.`)) { save('vtempe-backup', JSON.stringify(S)); S = emptyState(); save('vtempe', null); save('vtempe-copy', null); }
   key = r.k; save('vtempe-key', key); $('d-acc').close(); if ($('d-set').open) $('d-set').close(); render(); toast(op === 'reg' ? 'Готово. Запомни имя и пароль.' : 'Вход выполнен.'); await sync(); if (!S.set.start && !$('d-first').open) $('d-first').showModal(); };
 $('b-out').onclick = async () => {
   if (!acc.login && !confirm('Имя и пароль не заданы. Вернуться можно будет только по личной ссылке из бота. Выйти?')) return;
   $('b-out').disabled = true; let r = {}; try { r = await post(key, S); } catch (x) {} $('b-out').disabled = false;
   if (!r.state) return toast('Выйти пока нельзя: последние отметки не отправлены. Проверь интернет.');
-  S = emptyState(); ['vtempe', 'vtempe-acc', 'vtempe-key'].forEach(k => save(k, null)); location.reload(); };
+  S = emptyState(); ['vtempe', 'vtempe-copy', 'vtempe-acc', 'vtempe-key'].forEach(k => save(k, null)); location.reload(); };
 $('b-exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'v-tempe-' + T + '.json'; a.click(); };
 $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
 function roll() { if (today() !== T) render(); }
-setInterval(roll, 5000);
+setInterval(() => { roll(); backup(); if (hour() !== hourWas) drawRuns(); }, 5000);
 setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
 addEventListener('online', sync);
 // Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую

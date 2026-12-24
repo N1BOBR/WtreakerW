@@ -26,14 +26,17 @@ function score(s, k) {
 const counts = (s, k) => !isSick(s, k) && score(s, k).ok;
 // Серия «в темпе»: дни болезни и заморозки её не увеличивают и не сбрасывают, сегодняшний день ещё не проигран
 function tempo(s, today) {
-  let run = 0, best = 0;
-  if (!s.set.start) return { run, best };
-  for (let n = dnum(s.set.start), t = dnum(today); n <= t; n++) {
-    const k = dstr(n);
-    if (counts(s, k)) { run++; best = Math.max(best, run); }
+  let run = 0, best = 0, from = '';
+  if (!s.set.start) return { run, best, from };
+  // since: начало серии, которое человек указал сам. Дни до первого дня на сайте верим на слово, записанные дни не меняем
+  const a = dnum(s.set.start), z = s.set.since ? dnum(s.set.since) : a;
+  if (z < a) { run = best = a - z; from = s.set.since; }
+  for (let n = a, t = dnum(today); n <= t; n++) {
+    const k = dstr(n); if (n === z) run = z > a ? 0 : run;
+    if (counts(s, k)) { if (!run) from = k; run++; best = Math.max(best, run); }
     else if (!isSick(s, k) && !isFrozen(s, k) && n < t) run = 0;
   }
-  return { run, best };
+  return { run, best, from: run ? from : '' };
 }
 const freezesLeft = (s, k) => Math.max(0, FREEZES - Object.keys(s.frz).filter(d => d.slice(0, 7) === k.slice(0, 7)).length);
 // Последний пропуск, из-за которого прервалась серия: какие дни заморозить и какая серия вернётся
@@ -43,7 +46,7 @@ function broken(s, today) {
   let n = dnum(today) - 1;
   while (n >= start && !bad(n)) n--;
   while (n >= start && !counts(s, dstr(n))) { if (bad(n)) miss.push(dstr(n)); n--; }
-  if (!miss.length || n < start) return null;
+  if (!miss.length || (n < start && !(s.set.since && s.set.since < s.set.start))) return null;
   const need = {}; miss.forEach(k => need[k.slice(0, 7)] = (need[k.slice(0, 7)] || 0) + 1);
   const can = Object.keys(need).every(m => need[m] <= freezesLeft(s, m)), t = Object.assign({}, s, { frz: Object.assign({}, s.frz) });
   miss.forEach(k => t.frz[k] = { u: 1 });
@@ -69,15 +72,18 @@ function weekCount(s, k, id) {
 }
 // Серия одной привычки: у ежедневной считаем дни, у недельной (например, зал) недели с выполненной целью. Болезнь это пауза
 function habitRun(s, id, today) {
-  const h = s.habits[id], a = dnum(h.from), t = dnum(today); let run = 0, best = 0, total = 0;
-  const step = (ok, pause) => { if (ok) best = Math.max(best, ++run); else if (!pause) run = 0; };
+  const h = s.habits[id], a = dnum(h.from), t = dnum(today), z = h.since ? dnum(h.since) : a, monday = n => n - (new Date(n * 864e5).getUTCDay() + 6) % 7;
+  let run = 0, best = 0, total = 0, from = '';
+  if (z < a) { run = best = h.per === 7 ? a - z : (monday(a) - monday(z)) / 7; from = h.since; }
+  const step = (n, ok, pause) => { if (ok) { if (!run) from = dstr(Math.max(n, a)); best = Math.max(best, ++run); } else if (!pause) run = 0; };
   for (let n = a; n <= t; n++) if (isDone(s, dstr(n), id)) total++;
-  if (h.per === 7) for (let n = a; n <= t; n++) { const k = dstr(n), sick = isSick(s, k); step(!sick && isDone(s, k, id), sick || isFrozen(s, k) || n === t); }
-  else for (let w = a - (new Date(a * 864e5).getUTCDay() + 6) % 7; w <= t; w += 7) {
+  if (h.per === 7) for (let n = a; n <= t; n++) { const k = dstr(n), sick = isSick(s, k); if (n === z && z > a) run = 0; step(n, !sick && isDone(s, k, id), sick || isFrozen(s, k) || n === t); }
+  else for (let w = monday(a); w <= t; w += 7) {
+    if (z > a && w === monday(z)) run = 0;
     const end = Math.min(w + 6, t); let sick = false; for (let n = w; n <= end; n++) sick = sick || isSick(s, dstr(n));
-    step(weekCount(s, dstr(w), id) >= Math.min(h.per, perOn(h, dstr(end))), sick || w + 6 >= t);
+    step(w, weekCount(s, dstr(w), id) >= Math.min(h.per, perOn(h, dstr(end))), sick || w + 6 >= t);
   }
-  return { run, best, total };
+  return { run, best, total, from: run ? from : '' };
 }
 function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
@@ -235,7 +241,22 @@ function tick() {
   const P = props(), r = tg('getUpdates', { offset: +(P.getProperty('OFFSET') || 0), timeout: 0, allowed_updates: ['message', 'callback_query'] });
   if (r.ok) for (const u of r.result) { P.setProperty('OFFSET', String(u.update_id + 1)); try { onUpdate(u); } catch (e) { console.error(e); } }
   users().forEach((u, i) => { try { remind(u, i + 1); } catch (e) { console.error(e); } });
+  try { backup(); } catch (e) { console.error(e); }
 }
+// Копия всех данных раз в 12 часов: отдельные листы той же Таблицы, храним 14 последних (неделю)
+const copies = ss => ss.getSheets().filter(s => /^Копия /.test(s.getName())).sort((a, b) => a.getName() < b.getName() ? -1 : 1);
+function backup() {
+  const P = props(), t = Date.now(), H = 36e5; if (t - +(P.getProperty('COPY') || 0) < 12 * H) return;
+  P.setProperty('COPY', String(t - 11 * H)); // если не выйдет, повторим через час
+  locked(() => {
+    const ss = SpreadsheetApp.openById(P.getProperty('SHEET')); if (!sheet().getLastRow()) return;
+    sheet().copyTo(ss).setName('Копия ' + now().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-'));
+    const c = copies(ss); c.slice(0, Math.max(0, c.length - 14)).forEach(s => ss.deleteSheet(s));
+  });
+  P.setProperty('COPY', String(t));
+}
+// Человек удалил свои данные: убираем их и из копий
+function forget(key) { copies(SpreadsheetApp.openById(props().getProperty('SHEET'))).forEach(s => { const n = s.getLastRow(), i = n ? s.getRange(1, 1, n, 1).getDisplayValues().findIndex(r => r[0] === key) : -1; if (i >= 0) s.deleteRow(i + 1); }); }
 const now = () => new Date(Date.now() + 3 * 36e5); // московское время в полях UTC
 const mins = t => { const a = t.split(':').map(Number); return a[0] * 60 + a[1]; };
 const link = k => props().getProperty('SITE').replace(/\/?$/, '/') + '#k=' + k;
@@ -293,7 +314,7 @@ function onUpdate(up) {
   const k = u[COL.key], day = mskDay(Date.now());
   if (cmd === '/start') return say('Привет! Это «В темпе»: отмечаем привычки и считаем дни в темпе и без болезни.\n\nНиже твоя личная ссылка. Не пересылай её: по ней видно твои отметки. Данные хранятся у владельца бота, удалить их можно командой /delete.\n\nЯ отвечаю в течение минуты, это нормально.', { inline_keyboard: [[{ text: 'Открыть сайт', url: link(k) }]] });
   if (cmd === '/delete') return say('Удалить все твои данные у бота? На сайте в телефоне они останутся.', { inline_keyboard: [[{ text: 'Да, удалить', callback_data: 'wipe' }]] });
-  if (cmd === 'wipe') { locked(() => { const row = users().findIndex(x => x[COL.chat] === chat) + 1; if (row) sheet().deleteRow(row); }); return say('Удалил. Захочешь вернуться, нажми /start.'); }
+  if (cmd === 'wipe') { locked(() => { const row = users().findIndex(x => x[COL.chat] === chat) + 1; if (row) sheet().deleteRow(row); forget(u[COL.key]); }); return say('Удалил. Захочешь вернуться, нажми /start.'); }
   if (cmd === '/stop') { change(chat, s => { s.set = Object.assign({}, s.set, { m: '', e: '', u: Date.now() }); }); return say('Напоминания выключены. Включить можно на сайте, в настройках.'); }
   // Кнопки действуют на тот день, когда пришло сообщение
   const m = now(), sent = cb && msg.date ? mskDay(msg.date * 1000) : day;
