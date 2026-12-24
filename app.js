@@ -1,0 +1,146 @@
+{
+const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const PRE = [['wake', 'Встать вовремя'], ['sleep', 'Лечь вовремя'], ['move', 'Зарядка'], ['back', 'Упражнения на осанку'], ['mat', 'Коврик с иголками'], ['cold', 'Холодный душ'], ['vit', 'Витамины'], ['bed', 'Заправить кровать'], ['walk', 'Прогулка'], ['water', 'Пить воду'], ['read', 'Почитать'], ['gym', 'Тренировка', 3]];
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Хранение на устройстве
+const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const save = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+let S = emptyState();
+try { S = merge(emptyState(), JSON.parse(load('vtempe') || '{}')); } catch (e) {}
+// Личная ссылка из бота: #k=ключ
+const hk = /^#k=(k[0-9a-f]{32})$/.exec(location.hash);
+let otherKey = false;
+if (hk) { otherKey = load('vtempe-key') && load('vtempe-key') !== hk[1]; save('vtempe-key', hk[1]); history.replaceState(null, '', location.pathname); }
+if (otherKey) S = emptyState(); // ссылка другого человека: не смешиваем данные
+let key = hk ? hk[1] : load('vtempe-key');
+
+const today = () => mskDay(Date.now());
+const fmt = (k, o) => new Date(dnum(k) * 864e5).toLocaleDateString('ru-RU', { timeZone: 'UTC', ...o });
+const cap = s => s[0].toUpperCase() + s.slice(1);
+let T = today(), D = T, month = T.slice(0, 7), pick = new Set(), editId = null, tt, syncT, wasUp = null;
+const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3500); };
+function commit() { if (!save('vtempe', JSON.stringify(S))) toast('Браузер не даёт сохранить данные. Открой сайт не в приватном окне.'); render(); clearTimeout(syncT); syncT = setTimeout(sync, 1500); }
+
+// Синхронизация с ботом. Без сети просто ждём следующего раза
+let busy = false;
+async function sync() {
+  if (!key || !CONFIG.api || busy) return; busy = true;
+  try {
+    const r = await (await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ k: key, state: S }) })).json();
+    if (r.err === 'nokey') { key = null; save('vtempe-key', null); toast('Бот больше не помнит эту ссылку. Данные на устройстве на месте.'); }
+    else if (r.state) { S = merge(S, r.state); save('vtempe', JSON.stringify(S)); render(); }
+  } catch (e) {} finally { busy = false; }
+}
+
+// Сцена: солнце поднимается вместе с отметками, над горизонтом оно ровно тогда, когда день «в темпе»
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { a = hex(a); b = hex(b); return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t))})`; };
+const PAL = [[0, ['#141c4a', '#35418a', '#8a5f9e', '#39407f', '#262e66', '#1a2150']], [.5, ['#253a86', '#8f5fa8', '#ff9468', '#5d4a8c', '#3d3a78', '#272a5e']], [.72, ['#2c58b0', '#8b93d8', '#ffc27a', '#6f7fc0', '#3f6a8c', '#2b4f6a']], [1, ['#1c66c4', '#5aa9ec', '#ffe6ae', '#7fa9dc', '#3f9079', '#2a6f5c']]];
+const ILL = ['#36476f', '#64779f', '#a3b2cf', '#6d7da3', '#4c5d85', '#374669'];
+let p = 0, ill = 0, raf;
+function paint() {
+  let i = 0; while (i < PAL.length - 2 && p > PAL[i + 1][0]) i++;
+  const [a, A] = PAL[i], [b, B] = PAL[i + 1], t = Math.min(1, Math.max(0, (p - a) / (b - a)));
+  const c = A.map((x, j) => { const m = hex(x).map((v, q) => v + (hex(B[j])[q] - v) * t), l = hex(ILL[j]); return `rgb(${m.map((v, q) => Math.round(v + (l[q] - v) * ill))})`; });
+  ['c0', 'c1', 'c2'].forEach((e, j) => $(e).setAttribute('stop-color', c[j]));
+  ['m1', 'm2', 'm3'].forEach((e, j) => $(e).setAttribute('fill', c[j + 3])); $('trees').setAttribute('fill', c[5]);
+  const y = p < .7 ? 440 - p / .7 * 130 : 310 - (p - .7) / .3 * 135;
+  $('sun').setAttribute('transform', `translate(520 ${y})`); $('sun').style.opacity = 1 - ill * .85;
+  $('stars').style.opacity = Math.max(0, 1 - p * 1.6) * (1 - ill); $('win').style.opacity = Math.max(.25, 1 - p * .8);
+}
+function scene(tp, ti) {
+  cancelAnimationFrame(raf); const p0 = p, i0 = ill, t0 = performance.now(), len = calm ? 1 : 1100;
+  const f = n => { const t = Math.min(1, (n - t0) / len), e = 1 - Math.pow(1 - t, 3); p = p0 + (tp - p0) * e; ill = i0 + (ti - i0) * e; paint(); if (t < 1) raf = requestAnimationFrame(f); };
+  raf = requestAnimationFrame(f);
+}
+{ let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
+  $('stars').innerHTML = Array.from({ length: 46 }, () => `<circle cx="${rnd() * 800 | 0}" cy="${rnd() * 270 | 0}" r="${(1 + rnd() * 1.6).toFixed(1)}" style="animation-delay:-${(rnd() * 7).toFixed(1)}s"/>`).join('');
+  $('rays').innerHTML = Array.from({ length: 12 }, (_, i) => `<line y1="-62" y2="-78" transform="rotate(${i * 30})"/>`).join('');
+  $('rain').innerHTML = Array.from({ length: 44 }, () => { const x = rnd() * 800 | 0, y = rnd() * 400 | 0; return `<line x1="${x}" y1="${y}" x2="${x - 6}" y2="${y + 18}" style="animation-delay:-${(rnd() * 1.3).toFixed(2)}s"/>`; }).join(''); }
+
+let shown = null;
+function render() {
+  T = today(); if (D > T) D = T;
+  const sc = score(S, D), te = tempo(S, T), he = health(S, T), sickD = isSick(S, D), L = habitsOn(S, D);
+  $('hello').textContent = S.set.name || 'В темпе';
+  $('run').textContent = te.run; $('runl').textContent = plural(te.run, 'день', 'дня', 'дней') + ' в темпе';
+  if (shown !== null && te.run > shown) { $('run').classList.remove('pop'); void $('run').offsetWidth; $('run').classList.add('pop'); } shown = te.run;
+  $('hp').textContent = he.sick ? `Болею ${he.sick}-й день, серия в темпе ждёт` : `${he.run} ${plural(he.run, 'день', 'дня', 'дней')} без болезни`;
+  $('dt').textContent = D === T ? 'Сегодня, ' + fmt(D, { day: 'numeric', month: 'long' }) : cap(fmt(D, { weekday: 'long', day: 'numeric', month: 'long' }));
+  $('b-now').hidden = D === T;
+  const left = sc.need - sc.done;
+  $('st').textContent = !L.length ? 'Добавь первую привычку, и солнце начнёт подниматься.' : sickD ? 'День болезни. Отмечать ничего не обязательно, серия не сгорит.' : isFrozen(S, D) ? 'День заморожен, серия сохранена.' : D < T ? `День закрыт. Сделано ${sc.done} из ${sc.n}.` : !sc.n ? 'Недельные цели видно в списке. Для серии добавь хотя бы одну ежедневную привычку.' : sc.done === sc.n ? 'Всё сделано. Отличный день.' : sc.ok ? `День в темпе. Сделано ${sc.done} из ${sc.n}.` : `Сделано ${sc.done} из ${sc.n}. До темпа ещё ${left}, успей до 00:00 по Москве.`;
+  const foc = document.activeElement?.dataset?.h;
+  if ($('list').dataset.ids !== L.map(h => h.id + h.name + h.note + h.per).join('|')) {
+    $('list').dataset.ids = L.map(h => h.id + h.name + h.note + h.per).join('|');
+    $('list').innerHTML = L.map(h => `<button class="h" data-h="${esc(h.id)}"><span class="o"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>${esc(h.name)}</b><small></small></span></button>`).join('');
+  }
+  [...$('list').children].forEach((e, i) => { const h = L[i]; e.setAttribute('aria-pressed', isDone(S, D, h.id)); e.disabled = D < T; const w = weekCount(S, D, h.id); e.querySelector('small').textContent = [h.note, h.per < 7 ? `${w} из ${h.per} за неделю` : ''].filter(Boolean).join(', '); });
+  if (foc) [...$('list').children].find(e => e.dataset.h === foc)?.focus({ preventScroll: true });
+  $('b-sick').textContent = he.sick ? 'Выздоровел(а)' : 'Я болею'; $('b-sick').hidden = !S.set.start;
+  // Заморозки
+  const br = broken(S, T), fl = freezesLeft(S, T);
+  $('ice').hidden = !br || !br.can;
+  if (br && br.can) { $('icet').textContent = `Серия прервалась ${fmt(br.miss[br.miss.length - 1], { day: 'numeric', month: 'long' })}. Заморозка вернёт ${br.run} ${plural(br.run, 'день', 'дня', 'дней')}.`; $('b-ice').textContent = br.miss.length > 1 ? `Восстановить за ${br.miss.length} заморозки` : 'Восстановить за 1 заморозку'; }
+  $('fl').textContent = `Заморозок в этом месяце осталось: ${fl} из ${FREEZES}`;
+  // Календарь
+  const first = dnum(month + '-01'), pad = (new Date(first * 864e5).getUTCDay() + 6) % 7, [y, m] = month.split('-').map(Number), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  $('mt').textContent = cap(new Date(first * 864e5).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'UTC' })) + ' ' + y;
+  $('b-nm').disabled = month >= T.slice(0, 7); $('b-pm').disabled = month <= (S.set.start || T).slice(0, 7);
+  $('cal').innerHTML = '<span></span>'.repeat(pad) + Array.from({ length: days }, (_, i) => {
+    const k = dstr(first + i), q = score(S, k), off = k > T || k < (S.set.start || T), s = !off && isSick(S, k);
+    const c = off ? '' : s ? 'sick' : q.ok ? 'ok' : isFrozen(S, k) ? 'ice' : q.done ? 'half' : '', l = s ? 'болезнь' : q.ok ? 'в темпе' : isFrozen(S, k) ? 'заморозка' : `${q.done} из ${q.n}`;
+    return `<button data-d="${k}" class="${c}${k === D ? ' sel' : ''}" style="--v:${q.n ? q.done / q.n * 100 : 0}%" ${off ? 'disabled' : ''} aria-label="${fmt(k, { day: 'numeric', month: 'long' })}, ${l}">${i + 1}</button>`; }).join('');
+  $('r1').textContent = te.best; $('r2').textContent = he.best;
+  const v = !sc.n ? 0 : sc.ok ? .7 + .3 * (sc.n === sc.need ? 1 : (sc.done - sc.need) / (sc.n - sc.need)) : sc.done / sc.need * .62;
+  $('hero').classList.toggle('up', sc.ok && !sickD); $('hero').classList.toggle('ill', sickD); scene(v, sickD ? 1 : 0);
+  if (wasUp === D + false && sc.ok && !sickD) toast(D === T ? 'Солнце встало. День в темпе!' : 'Этот день теперь в темпе.');
+  wasUp = D + sc.ok;
+}
+
+$('list').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; if (D !== today()) { render(); return toast('День закрыт, он закончился в 00:00 по Москве.'); } const id = b.dataset.h, on = !isDone(S, D, id); mark(S, D, id, on); if (on) navigator.vibrate?.(12); commit(); };
+$('cal').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; D = b.dataset.d; render(); $('dt').scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); };
+$('b-now').onclick = () => { D = T; month = T.slice(0, 7); render(); };
+const shift = n => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); render(); };
+$('b-pm').onclick = () => shift(-1); $('b-nm').onclick = () => shift(1);
+$('b-sick').onclick = () => { const on = !health(S, T).sick; setSick(S, T, on); D = T; commit(); toast(on ? 'Поправляйся. Серия в темпе подождёт.' : 'С возвращением! Продолжаем серию.'); };
+$('b-ice').onclick = () => { if (restore(S, today())) { commit(); toast('Серия снова с тобой.'); } };
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+// Первый запуск
+$('pre').innerHTML = PRE.map(([id, n]) => `<button type="button" data-p="${id}" aria-pressed="false">${n}</button>`).join('');
+$('pre').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const id = b.dataset.p; pick.has(id) ? pick.delete(id) : pick.add(id); b.setAttribute('aria-pressed', pick.has(id)); $('b-go').disabled = !pick.size; };
+$('d-first').oncancel = e => e.preventDefault();
+$('f-first').onsubmit = () => { const u = Date.now(); T = today(); let i = 0; for (const [id, name, per] of PRE) if (pick.has(id)) S.habits[id] = { name, note: '', per: per || 7, order: i++, from: T, u }; S.set = { ...S.set, name: $('i-name').value.trim(), start: T, healthy: T, m: '08:30', e: '21:00', u }; D = T; commit(); };
+
+// Список привычек
+function drawList() {
+  const L = habitsOn(S, T);
+  $('hl').innerHTML = L.map(h => `<div><span>${esc(h.name)}</span><button data-e="${esc(h.id)}">Изменить</button><button data-r="${esc(h.id)}" aria-label="Убрать: ${esc(h.name)}">Убрать</button></div>`).join('') || '<p>Пока пусто.</p>';
+}
+function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', note: '', per: 7 }; $('ht').textContent = id ? 'Изменить привычку' : 'Новая привычка'; $('i-h').value = h.name; $('i-n').value = h.note; $('i-p').value = h.per; $('b-hs').textContent = id ? 'Сохранить' : 'Добавить'; }
+$('b-list').onclick = () => { drawList(); editForm(null); $('d-list').showModal(); };
+$('hl').onclick = e => { const a = e.target.closest('[data-e]'), r = e.target.closest('[data-r]');
+  if (a) { editForm(a.dataset.e); $('i-h').focus(); }
+  if (r) { const h = S.habits[r.dataset.r]; S.habits[r.dataset.r] = { ...h, to: T, u: Date.now() }; editForm(null); commit(); drawList(); toast(`«${h.name}» убрана с сегодняшнего дня. Прошлые дни не изменились.`); } };
+$('f-h').onsubmit = e => { e.preventDefault(); const name = $('i-h').value.trim(); if (!name) return; const u = Date.now(), d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, u };
+  if (editId) S.habits[editId] = { ...S.habits[editId], ...d }; else { S.habits['h' + u.toString(36)] = { ...d, order: Math.max(-1, ...Object.values(S.habits).map(h => h.order)) + 1, from: T }; if (!S.set.start) S.set = { ...S.set, start: T, healthy: T, u }; }
+  commit(); drawList(); editForm(null); };
+
+// Настройки
+const times = '<option value="">Не напоминать</option>' + Array.from({ length: 37 }, (_, i) => { const t = String(5 + (i >> 1)).padStart(2, '0') + (i % 2 ? ':30' : ':00'); return `<option>${t}</option>`; }).join('');
+$('s-m').innerHTML = $('s-e').innerHTML = times;
+$('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || '';
+  const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot; $('tgt').hidden = !(on && key);
+  $('tgp').textContent = !on ? 'Бот пока не подключён.' : key ? 'Бот подключён. Выбери, когда напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
+$('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, u: Date.now() }; $('d-set').close(); commit(); };
+$('b-exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'v-tempe-' + T + '.json'; a.click(); };
+$('b-imp').onclick = () => $('s-file').click();
+$('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
+
+const roll = () => { if (today() !== T) { const was = D === T; T = today(); if (was) { D = T; month = T.slice(0, 7); } render(); } };
+setInterval(roll, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); sync(); } });
+paint(); render();
+(async () => { await sync(); if (!S.set.start) $('d-first').showModal(); })();
+if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
