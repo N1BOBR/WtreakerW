@@ -128,7 +128,13 @@ const suggest = (h, wake, bed) => guideOf(h).t.map(x => tstr(x[1] + (x[0] === 'w
 // Утро, день, вечер или любое время: по выбору человека, по напоминанию или по совету
 const DAYPARTS = [['m', 'Утро'], ['d', 'День'], ['e', 'Вечер'], ['a', 'В любое время']];
 const partOf = h => { if (h.part) return h.part; const t = atOf(h)[0]; return t ? (tmin(t) < 720 ? 'm' : tmin(t) < 1020 ? 'd' : 'e') : guideOf(h).p || 'a'; };
-const planned = (s, k) => { const key = h => DAYPARTS.findIndex(p => p[0] === partOf(h)) * 1e4 + tmin(atOf(h)[0] || suggest(h, s.set.wake, s.set.bed)[0] || '23:59'); return habitsOn(s, k).map((h, i) => [key(h), i, h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
+// Дни недели привычки (wd): 1 понедельник … 7 воскресенье. Пусто: любые дни
+const DAYS_RU = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], dow = k => (new Date(dnum(k) * 864e5).getUTCDay() + 6) % 7 + 1;
+const wdText = h => h.wd && h.wd.length && h.wd.length < 7 ? h.wd.map(n => DAYS_RU[n - 1]).join(', ') : '';
+const freqText = h => wdText(h) ? 'По дням: ' + wdText(h) : h.per === 7 ? 'Каждый день' : h.per + ' ' + plural(h.per, 'раз', 'раза', 'раз') + ' в неделю, дни любые';
+const offDay = (h, k) => !!(h.per < 7 && h.wd && h.wd.length && h.wd.indexOf(dow(k)) < 0); // сегодня по плану отдых
+const nextDay = (h, k) => { for (let i = 1; i < 8; i++) { const d = dstr(dnum(k) + i); if (!offDay(h, d)) return i === 1 ? 'завтра' : DAYS_RU[dow(d) - 1]; } return ''; };
+const planned = (s, k) => { const key = h => (offDay(h, k) ? 1e6 : 0) + DAYPARTS.findIndex(p => p[0] === partOf(h)) * 1e4 + tmin(atOf(h)[0] || suggest(h, s.set.wake, s.set.bed)[0] || '23:59'); return habitsOn(s, k).map((h, i) => [key(h), i, h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
 // Что делать сейчас и что дальше. Дела со временем: привычки этого дня недели и задачи
 function agenda(s, k, nowMs) {
   const wd = (new Date(dnum(k) * 864e5).getUTCDay() + 6) % 7 + 1, m0 = dnum(k) * 864e5 - 3 * 36e5, L = [];

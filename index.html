@@ -14,7 +14,7 @@
 </div></header>
 <main class="wrap">
 <div id="day">
-<div id="week"></div><p id="wk"></p>
+<div class="panel wkp"><div id="week"></div><p id="wk"></p></div>
 <div class="dayh"><h2 id="dt"></h2><button id="b-now" hidden>К сегодня</button></div>
 <div id="bar" aria-hidden="true"><div id="segs"></div><i id="goal"></i></div>
 <p id="st" role="status"></p>
@@ -22,12 +22,12 @@
 <div id="ice" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="snow" d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.8 4.5L12 6.700l2.2-2.2M9.8 19.5L12 17.3l2.2 2.2"/></svg><p id="icet"></p><button id="b-ice"></button></div>
 <div id="list"></div>
 <button id="b-add" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить привычку</b></button>
-<section id="tk"><h2>Задачи</h2><div id="tl"></div><button id="b-task" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить задачу</b></button></section>
+<section id="tk"><h2>Задачи</h2><div id="tl" class="box"></div><button id="b-task" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить задачу</b></button></section>
 <div class="acts"><button id="b-sick"></button><button id="b-list">Мои привычки</button><button id="b-plan">Распорядок дня</button></div>
 </div>
 <div id="side">
-<section id="runs"><h2>Мои серии</h2><div id="tiles"></div><div id="hruns"></div></section>
-<section><div class="dayh"><h2 id="mt"></h2><div><button id="b-pm" aria-label="Предыдущий месяц">‹</button><button id="b-nm" aria-label="Следующий месяц">›</button></div></div>
+<section id="runs"><h2>Мои серии</h2><div id="tiles"></div><div id="hruns" class="box"></div></section>
+<section class="panel"><div class="dayh"><h2 id="mt"></h2><div><button id="b-pm" aria-label="Предыдущий месяц">‹</button><button id="b-nm" aria-label="Следующий месяц">›</button></div></div>
 <div class="wd" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div id="cal"></div>
 <p class="key"><span><i class="k ok"></i>в темпе</span><span><i class="k half"></i>часть дел</span><span><i class="k sick"></i>болезнь</span><span><i class="k ice"></i>заморозка</span></p><p id="fl"></p>
 <div id="ms"></div></section>
@@ -43,10 +43,11 @@
 
 <dialog id="d-list" aria-labelledby="lt"><h2 id="lt">Мои привычки</h2><div id="hl"></div>
 <div id="sugw"><h3>Добавить одним касанием</h3><div id="sug"></div></div>
-<form id="f-h"><h3 id="ht">Своя привычка</h3><label for="i-h">Название</label><input id="i-h" maxlength="50" required autocomplete="off"><label for="i-n">Заметка</label><input id="i-n" maxlength="70" autocomplete="off" placeholder="Например, после завтрака"><label for="i-p">Как часто</label><select id="i-p"><option value="7">Каждый день</option><option value="1">1 раз в неделю</option><option value="2">2 раза в неделю</option><option value="3">3 раза в неделю</option><option value="4">4 раза в неделю</option><option value="5">5 раз в неделю</option><option value="6">6 раз в неделю</option></select>
+<form id="f-h"><h3 id="ht">Своя привычка</h3><label for="i-h">Название</label><input id="i-h" maxlength="50" required autocomplete="off"><label for="i-n">Заметка</label><input id="i-n" maxlength="70" autocomplete="off" placeholder="Например, после завтрака"><label for="i-p">Как часто</label><select id="i-p"><option value="7">Каждый день</option><option value="d">По дням недели, на выбор</option><option value="1">1 раз в неделю, любой день</option><option value="2">2 раза в неделю, любые дни</option><option value="3">3 раза в неделю, любые дни</option><option value="4">4 раза в неделю, любые дни</option><option value="5">5 раз в неделю, любые дни</option><option value="6">6 раз в неделю, любые дни</option></select>
+<div id="wdb" hidden><div id="wds" role="group" aria-label="Дни недели"></div><p id="wdn"></p></div>
 <label for="i-w">Когда лучше делать</label><select id="i-w"><option value="">По времени напоминания</option><option value="m">Утром</option><option value="d">Днём</option><option value="e">Вечером</option><option value="a">В любое время</option></select>
 <label for="i-how">Как делать, каждый шаг с новой строки</label><textarea id="i-how" rows="3" maxlength="800"></textarea>
-<label for="i-t">Напомнить в Telegram</label><div id="ts"></div><div class="tadd"><input id="i-t" type="time"><button type="button" id="b-t">Добавить время</button></div><div id="wds" role="group" aria-label="Дни недели"></div><p id="tn"></p><button class="go" id="b-hs">Добавить</button></form><button data-x>Закрыть</button></dialog>
+<label for="i-t">Напомнить в Telegram</label><div id="ts"></div><div class="tadd"><input id="i-t" type="time"><button type="button" id="b-t">Добавить время</button></div><p id="tn"></p><button class="go" id="b-hs">Добавить</button></form><button data-x>Закрыть</button></dialog>
 
 <dialog id="d-set" aria-labelledby="sett"><h2 id="sett">Настройки</h2>
 <label for="s-name">Имя</label><input id="s-name" maxlength="30"><label for="s-h">Не болею с</label><input id="s-h" type="date">
