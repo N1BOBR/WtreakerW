@@ -67,6 +67,18 @@ function weekCount(s, k, id) {
   let c = 0; for (let i = 0; i < 7; i++) if (isDone(s, dstr(mon + i), id)) c++;
   return c;
 }
+// Серия одной привычки: у ежедневной считаем дни, у недельной (например, зал) недели с выполненной целью. Болезнь это пауза
+function habitRun(s, id, today) {
+  const h = s.habits[id], a = dnum(h.from), t = dnum(today); let run = 0, best = 0, total = 0;
+  const step = (ok, pause) => { if (ok) best = Math.max(best, ++run); else if (!pause) run = 0; };
+  for (let n = a; n <= t; n++) if (isDone(s, dstr(n), id)) total++;
+  if (h.per === 7) for (let n = a; n <= t; n++) { const k = dstr(n), sick = isSick(s, k); step(!sick && isDone(s, k, id), sick || isFrozen(s, k) || n === t); }
+  else for (let w = a - (new Date(a * 864e5).getUTCDay() + 6) % 7; w <= t; w += 7) {
+    const end = Math.min(w + 6, t); let sick = false; for (let n = w; n <= end; n++) sick = sick || isSick(s, dstr(n));
+    step(weekCount(s, dstr(w), id) >= Math.min(h.per, perOn(h, dstr(end))), sick || w + 6 >= t);
+  }
+  return { run, best, total };
+}
 function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
   d[id] = on ? t : -t;

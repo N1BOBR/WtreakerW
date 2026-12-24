@@ -13,7 +13,7 @@ const X={Date:FD,console,JSON,Math,Object,
  ContentService:{MimeType:{},createTextOutput:t=>({setMimeType:()=>t})},
  Utilities:{getUuid:()=>'u'+Math.random(),DigestAlgorithm:{},Charset:{UTF_8:'u'},computeDigest:(a,s)=>[...require('crypto').createHash('sha256').update(s).digest()].map(b=>b>127?b-256:b)},
  UrlFetchApp:{fetch(u,o){const m=u.split('/').pop(),b=JSON.parse(o.payload);let r={ok:true,result:{username:'b'}};if(m=='getUpdates'){r.result=ups.filter(x=>x.update_id>=b.offset)}if(m=='sendMessage')sent.push(b);return{getContentText:()=>JSON.stringify(r),getResponseCode:()=>200}}}};
-vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,editHabit,habitsOn}',X);const E=X.E;
+vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,editHabit,habitsOn,habitRun}',X);const E=X.E;
 const H=n=>Object.fromEntries(Array.from({length:n},(_,i)=>['h'+i,{name:'Дело'+i,note:'',per:7,order:i,from:'2026-11-20',u:1}]));
 const mk=(days)=>{const s=E.emptyState();s.habits=H(4);s.set={start:'2026-11-20',healthy:'2026-11-20',u:1,m:'08:30',e:'21:00',name:'Мама'};for(const d of days)for(const i of[0,1,2])E.mark(s,d,'h'+i,true);return s};
 const R=(a,b)=>{const r=[];for(let t=Date.parse(a);t<=Date.parse(b);t+=864e5)r.push(new Date(t).toISOString().slice(0,10));return r};
@@ -33,6 +33,11 @@ E.editHabit(s,'2026-12-25','h3',{per:7});A.deepEqual(['2026-12-23',T,'2026-12-25
 // второе устройство начало с нуля: серия и дни без болезни не теряются
 s=mk(R('2026-12-10','2026-12-23'));s.set.healthy='2025-01-01';a=E.emptyState();a.habits.h0={name:'Дело0',note:'',per:7,order:0,from:T,u:9};a.set={start:T,healthy:T,name:'Мама',u:9};
 for(const m of[E.merge(s,a),E.merge(a,s)]){A.equal(E.tempo(m,T).run,14);A.equal(m.set.start,'2026-11-20');A.equal(m.set.healthy,'2025-01-01');A.equal(m.habits.h0.from,'2026-11-20')}
+// серии отдельных привычек: дни, пауза на болезнь, недели для зала
+s=mk(R('2026-12-10','2026-12-23'));A.deepEqual({...E.habitRun(s,'h0',T)},{run:14,best:14,total:14});A.equal(E.habitRun(s,'h3',T).run,0);A.equal(E.habitRun(s,'h0','2026-12-25').run,0);
+s.sick.a={from:'2026-12-24',to:'2026-12-24',u:1};A.equal(E.habitRun(s,'h0','2026-12-25').run,14);
+s=mk([]);s.habits.gym={name:'Зал',per:3,order:9,from:'2026-12-01',u:1};for(const d of['01','03','05','07','09','11','14','16','18','22'])E.mark(s,'2026-12-'+d,'gym',true);
+A.deepEqual({...E.habitRun(s,'gym',T)},{run:3,best:3,total:10});A.equal(E.habitRun(s,'gym','2026-12-28').run,0);s.sick.a={from:'2026-12-23',to:'2026-12-27',u:1};A.equal(E.habitRun(s,'gym','2026-12-28').run,3);
 // начало Code.gs это копия core.js
 A(fs.readFileSync('bot/Code.gs','utf8').startsWith(fs.readFileSync('core.js','utf8')),'Code.gs не совпадает с core.js');
 // бот
