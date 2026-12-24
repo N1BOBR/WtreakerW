@@ -129,6 +129,29 @@ $('f-ses').onsubmit = e => { e.preventDefault(); roll(); const v = $('i-ses').va
 $('b-re').onclick = () => { const h = S.habits[ses], u = Date.now(); if (!confirm(`Начать «${h.name}» заново с этой минуты? Рекорд сохранится.`)) return; S.habits[ses] = { ...h, best: Math.max(h.best || 0, u - h.t), t: u, u }; $('d-ses').close(); commit(); toast('Начинаем заново. Рекорд на месте.'); };
 $('b-del').onclick = () => { const h = S.habits[ses]; if (!confirm(`Удалить серию «${h.name}»?`)) return; S.habits[ses] = { ...h, del: true, u: Date.now() }; $('d-ses').close(); commit(); toast('Серия удалена.'); };
 
+// Разовые задачи: общие с ботом, он и напоминает
+let task = null;
+const when = t => { const k = mskDay(t), d = dnum(k) - dnum(T); return (d === 0 ? 'сегодня' : d === 1 ? 'завтра' : d === -1 ? 'вчера' : fmt(k, { day: 'numeric', month: 'long' })) + ' в ' + msTime(t); };
+function drawTasks() {
+  $('tk').hidden = !S.set.start || D < T; const now = Date.now(), L = tasksOf(S).filter(a => !a.done || mskDay(a.done) === T).sort((a, b) => !!a.done - !!b.done || a.t - b.t);
+  const h = L.map(a => `<div class="task${a.done ? ' done' : a.t < now ? ' late' : ''}"><button class="o" data-td="${esc(a.id)}" aria-pressed="${!!a.done}" aria-label="${a.done ? 'Снять отметку' : 'Сделано'}: ${esc(a.x)}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button class="tt" data-te="${esc(a.id)}"><b>${esc(a.x)}</b><small>${a.done ? 'Сделано' : a.t < now ? 'Срок прошёл: ' + when(a.t) : cap(when(a.t))}</small></button></div>`).join('');
+  if ($('tl').dataset.v !== h) { const f = document.activeElement?.dataset?.td; $('tl').dataset.v = h; $('tl').innerHTML = h; if (f) [...$('tl').querySelectorAll('[data-td]')].find(e => e.dataset.td === f)?.focus({ preventScroll: true }); }
+}
+const putTask = (id, d) => { const a = S.tasks[id] || {}; S.tasks[id] = { ...a, ...d, u: Math.max(Date.now(), (a.u || 0) + 1) }; };
+const taskForm = id => { task = id; const a = id ? S.tasks[id] : null, t = a ? a.t : Math.ceil((Date.now() + 15 * 6e4) / 9e5) * 9e5; $('tkt').textContent = a ? 'Задача' : 'Новая задача'; $('i-tx').value = a ? a.x : ''; $('i-td').value = mskDay(t); $('i-tt').value = msTime(t); $('b-tdel').hidden = !a;
+  $('tkn').textContent = 'Время московское. ' + (CONFIG.bot && acc.tg ? 'Бот напомнит за 5 минут и в срок.' : 'Чтобы приходили напоминания, подключи бота в настройках.'); $('d-task').showModal(); };
+$('b-task').onclick = () => taskForm(null);
+$('tl').onclick = e => { const d = e.target.closest('[data-td]'), b = e.target.closest('[data-te]'); if (b) return taskForm(b.dataset.te); if (!d) return; const a = S.tasks[d.dataset.td]; putTask(d.dataset.td, { done: a.done ? 0 : Date.now() }); if (!a.done) navigator.vibrate?.(12); commit(); };
+$('f-task').onsubmit = e => { e.preventDefault(); const x = $('i-tx').value.trim(), t = toMs($('i-td').value, $('i-tt').value.slice(0, 5)), old = task && S.tasks[task]; if (!x) return; if (!(t > Date.now()) && !(old && old.t === t)) return toast('Это время уже прошло. Выбери более позднее.');
+  if (!old && tasksOf(S).filter(a => !a.done).length >= 50) return toast('Задач уже 50. Сначала закрой лишние.');
+  putTask(task || 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), { x, t, ...(old && old.t === t ? {} : { w: 0, done: 0 }) }); $('d-task').close(); commit(); toast(old ? 'Задача сохранена.' : 'Задача записана.'); };
+$('b-tdel').onclick = () => { putTask(task, { del: true }); $('d-task').close(); commit(); toast('Задача удалена.'); };
+// Итоги месяца под календарём
+function drawMonth() {
+  const m = monthStats(S, month, T), row = (n, l, w) => `<div><b>${n}</b><span>${l}</span>${w === undefined ? '' : `<i><u style="width:${w}%"></u></i>`}</div>`, pc = (a, b) => b ? Math.round(a / b * 100) : 0;
+  $('ms').innerHTML = !S.set.start ? '' : '<h3>Итоги месяца</h3><div class="ms">' + row(`${m.ok} из ${m.days}`, 'дней в темпе', pc(m.ok, m.days)) + row(pc(m.done, m.all) + '%', `отметок: ${m.done} из ${m.all}`, pc(m.done, m.all)) + row(m.tasks, plural(m.tasks, 'задача сделана', 'задачи сделано', 'задач сделано')) + (m.sick ? row(m.sick, plural(m.sick, 'день болезни', 'дня болезни', 'дней болезни')) : '') + '</div>';
+}
+
 let shown = null;
 function render() {
   const n = today(); if (n !== T) { if (D === T) { D = n; month = n.slice(0, 7); } T = n; } if (D > T) D = T; // наступил новый день
@@ -144,7 +167,7 @@ function render() {
   // Полоска дня: метка стоит там, где день становится «в темпе»
   $('bar').hidden = !sc.n; if ($('segs').children.length !== sc.n) $('segs').innerHTML = '<i></i>'.repeat(sc.n);
   [...$('segs').children].forEach((e, i) => e.classList.toggle('on', i < sc.done)); $('goal').style.left = sc.n ? sc.need / sc.n * 100 + '%' : 0; $('bar').classList.toggle('done', sc.ok);
-  $('b-add').hidden = D < T; drawRuns(te, he);
+  $('b-add').hidden = D < T; drawRuns(te, he); drawTasks(); drawMonth();
   const foc = document.activeElement?.dataset?.h;
   if ($('list').dataset.ids !== L.map(h => h.id + h.name + h.note + h.per).join('|')) {
     $('list').dataset.ids = L.map(h => h.id + h.name + h.note + h.per).join('|');
@@ -229,7 +252,7 @@ $('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').val
 // Настройки
 const times = '<option value="">Не напоминать</option>' + Array.from({ length: 37 }, (_, i) => { const t = String(5 + (i >> 1)).padStart(2, '0') + (i % 2 ? ':30' : ':00'); return `<option>${t}</option>`; }).join('');
 $('s-m').innerHTML = $('s-e').innerHTML = times;
-$('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || '';
+$('b-set').onclick = () => { $('s-name').value = S.set.name || ''; $('s-h').value = S.set.healthy || T; $('s-h').max = T; $('s-m').value = S.set.m || ''; $('s-e').value = S.set.e || ''; for (const [i, v] of [['s-m', S.set.m], ['s-e', S.set.e]]) if (v && $(i).value !== v) { $(i).add(new Option(v, v)); $(i).value = v; }
   const on = CONFIG.api && CONFIG.bot; $('tga').hidden = !on; $('tga').href = 'https://t.me/' + CONFIG.bot + (key ? '?start=' + key : ''); $('tgt').hidden = !(on && acc.tg); drawAcc(); backup(); const c = copies()[0]; $('cpy').textContent = c ? `Копия сохраняется сама каждые 12 часов. Последняя: ${new Date(c.t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   $('tgp').textContent = !on ? 'Бот пока не подключён.' : acc.tg ? 'Бот подключён. Выбери, когда напоминать.' : key ? 'Открой бота и нажми «Старт», тогда он сможет напоминать.' : 'Открой бота и нажми «Старт». Он пришлёт личную ссылку, она свяжет сайт с Telegram.'; $('d-set').showModal(); };
 $('b-ss').onclick = () => { const h = $('s-h').value; S.set = { ...S.set, name: $('s-name').value.trim(), healthy: h && h <= T ? h : S.set.healthy, m: $('s-m').value, e: $('s-e').value, off: false, u: Date.now() }; $('d-set').close(); commit(); };
@@ -255,7 +278,7 @@ $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
 function roll() { if (today() !== T) render(); }
-setInterval(() => { roll(); backup(); if (minute() !== minWas) drawRuns(); }, 5000);
+setInterval(() => { roll(); backup(); if (minute() !== minWas) { drawRuns(); drawTasks(); } }, 5000);
 setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
 addEventListener('online', sync);
 // Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую

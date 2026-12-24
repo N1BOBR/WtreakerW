@@ -20,14 +20,16 @@
 <p id="st" role="status"></p>
 <div id="ice" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="snow" d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.8 4.5L12 6.700l2.2-2.2M9.8 19.5L12 17.3l2.2 2.2"/></svg><p id="icet"></p><button id="b-ice"></button></div>
 <div id="list"></div>
-<button id="b-add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить привычку</b></button>
+<button id="b-add" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить привычку</b></button>
+<section id="tk"><h2>Задачи</h2><div id="tl"></div><button id="b-task" class="add"><span class="o"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></span><b>Добавить задачу</b></button></section>
 <div class="acts"><button id="b-sick"></button><button id="b-list">Мои привычки</button></div>
 </div>
 <div id="side">
 <section id="runs"><h2>Мои серии</h2><div id="tiles"></div><div id="hruns"></div></section>
 <section><div class="dayh"><h2 id="mt"></h2><div><button id="b-pm" aria-label="Предыдущий месяц">‹</button><button id="b-nm" aria-label="Следующий месяц">›</button></div></div>
 <div class="wd" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div id="cal"></div>
-<p class="key"><span><i class="k ok"></i>в темпе</span><span><i class="k half"></i>часть дел</span><span><i class="k sick"></i>болезнь</span><span><i class="k ice"></i>заморозка</span></p><p id="fl"></p></section>
+<p class="key"><span><i class="k ok"></i>в темпе</span><span><i class="k half"></i>часть дел</span><span><i class="k sick"></i>болезнь</span><span><i class="k ice"></i>заморозка</span></p><p id="fl"></p>
+<div id="ms"></div></section>
 </div>
 </main>
 
@@ -50,6 +52,9 @@
 <div id="tgt" hidden><label for="s-m">Утром</label><select id="s-m"></select><label for="s-e">Вечером, если день ещё не в темпе</label><select id="s-e"></select></div>
 <h3>Копия данных</h3><p id="cpy"></p><p>Файл пригодится, если сменишь телефон или очистишь браузер.</p><div class="acts"><button id="b-exp">Сохранить копию</button><button id="b-imp">Загрузить копию</button></div><input type="file" id="s-file" accept=".json,application/json" hidden>
 <button class="go" id="b-ss">Готово</button></dialog>
+<dialog id="d-task" aria-labelledby="tkt"><form id="f-task"><h2 id="tkt"></h2><label for="i-tx">Что сделать</label><input id="i-tx" maxlength="200" required autocomplete="off" placeholder="Например, позвонить врачу">
+<div class="when"><div><label for="i-td">Когда</label><input id="i-td" type="date" required></div><div><label for="i-tt">Время</label><input id="i-tt" type="time" required></div></div><p id="tkn"></p>
+<button class="go">Сохранить</button><button type="button" class="wide" id="b-tdel">Удалить задачу</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
 <dialog id="d-ses" aria-labelledby="ses"><form id="f-ses"><h2 id="ses"></h2><p id="sesp"></p>
 <div id="sesw"><label for="i-sn">Название</label><input id="i-sn" maxlength="40" autocomplete="off" placeholder="Например, без сладкого"></div>
 <div class="when"><div><label for="i-ses">Начало</label><input id="i-ses" type="date" required></div><div><label for="i-set">Время</label><input id="i-set" type="time" required></div></div><p id="sesn"></p>

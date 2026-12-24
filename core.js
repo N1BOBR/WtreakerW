@@ -6,7 +6,7 @@ const plural = (n, a, b, c) => { const x = n % 100, y = n % 10; return x > 10 &&
 const FREEZES = 2; // заморозок на календарный месяц
 // День для всех меняется в 00:00 по Москве
 const mskDay = ms => new Date(ms + 3 * 36e5).toISOString().slice(0, 10);
-const emptyState = () => ({ habits: {}, days: {}, sick: {}, frz: {}, set: { u: 0 } });
+const emptyState = () => ({ habits: {}, days: {}, sick: {}, frz: {}, tasks: {}, set: { u: 0 } });
 
 // Частоту привычки можно поменять, но для прошлых дней действует прежняя: она лежит в was
 const perOn = (h, k) => { const w = (h.was || []).find(x => k < x.to); return w ? w.per : h.per; };
@@ -90,6 +90,18 @@ function habitRun(s, id, today) {
 const SER = '9999-12-31';
 const seriesOf = s => Object.keys(s.habits).map(id => Object.assign({ id }, s.habits[id])).filter(h => h.kind === 'ser' && !h.del).sort((a, b) => a.made - b.made);
 const passed = ms => { const m = Math.max(0, Math.floor(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24; return (d ? d + ' ' + plural(d, 'день', 'дня', 'дней') + ' ' : '') + (d || h ? h + ' ч ' : '') + m % 60 + ' мин'; };
+// Разовые задачи со сроком t (мс), done это время выполнения
+const tasksOf = s => Object.keys(s.tasks || {}).map(id => Object.assign({ id }, s.tasks[id])).filter(a => !a.del).sort((a, b) => a.t - b.t);
+// Итоги месяца m ('2026-12'): дни в темпе, отметки ежедневных привычек, задачи. Дни болезни не в счёт
+function monthStats(s, m, today) {
+  const r = { days: 0, ok: 0, done: 0, all: 0, sick: 0, tasks: tasksOf(s).filter(a => a.done && mskDay(a.done).slice(0, 7) === m).length };
+  if (!s.set.start) return r;
+  for (let n = Math.max(dnum(m + '-01'), dnum(s.set.start)), t = dnum(today); n <= t && dstr(n).slice(0, 7) === m; n++) {
+    const k = dstr(n); if (isSick(s, k)) { r.sick++; continue; }
+    const q = score(s, k); r.days++; r.ok += q.ok ? 1 : 0; r.done += q.done; r.all += q.n;
+  }
+  return r;
+}
 function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
   d[id] = on ? t : -t;
@@ -121,7 +133,7 @@ function mergeSet(a, b) {
 // Слияние: побеждает более свежая запись, отметки сравниваются по одной
 function merge(a, b) {
   const r = JSON.parse(JSON.stringify(Object.assign(emptyState(), a))); b = Object.assign(emptyState(), b);
-  for (const c of ['habits', 'sick', 'frz']) for (const id in b[c]) {
+  for (const c of ['habits', 'sick', 'frz', 'tasks']) for (const id in b[c]) {
     const x = r[c][id], y = b[c][id]; if (!x) { r[c][id] = y; continue; }
     const n = (y.u || 0) > (x.u || 0) ? y : x, o = n === x ? y : x;
     // Ту же привычку выбрали на втором устройстве позже: прошлые дни остаются

@@ -1,7 +1,7 @@
 @font-face{font-family:Golos;src:url(fonts/golos-text-cyrillic-wght-normal.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:Golos;src:url(fonts/golos-text-latin-wght-normal.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC}
-:root{color-scheme:light dark;--bg:#fff;--ink:#10201d;--mut:#55665f;--line:#d9e1de;--soft:#eef3f1;--acc:#0f6a5a;--on:#fff;--tint:#cfe6df;--tink:#0b3b34;--sick:#c9c3e6;--sink:#2c2456;--ice:#bfe3f2;--iink:#0c3c50}
-@media (prefers-color-scheme:dark){:root{--bg:#0c1413;--ink:#e8efec;--mut:#9aaba5;--line:#263431;--soft:#182321;--acc:#7fd6bf;--on:#062a24;--tint:#1d4a41;--tink:#d3f3ea;--sick:#443c70;--sink:#e3deff;--ice:#1f4e63;--iink:#d3f0fc}}
+:root{color-scheme:light dark;--bg:#fff;--ink:#10201d;--mut:#55665f;--line:#d9e1de;--soft:#eef3f1;--acc:#0f6a5a;--on:#fff;--tint:#cfe6df;--tink:#0b3b34;--sick:#c9c3e6;--sink:#2c2456;--ice:#bfe3f2;--iink:#0c3c50;--late:#a5371f}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1413;--ink:#e8efec;--mut:#9aaba5;--line:#263431;--soft:#182321;--acc:#7fd6bf;--on:#062a24;--tint:#1d4a41;--tink:#d3f3ea;--sick:#443c70;--sink:#e3deff;--ice:#1f4e63;--iink:#d3f0fc;--late:#ffab94}}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Golos,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p{margin:0}h2{font-size:22px;line-height:1.2;font-weight:600;letter-spacing:-.01em}h3{font-size:17px;font-weight:600;margin-top:28px}
@@ -33,17 +33,20 @@ main{padding-block:26px 72px}section{margin-top:48px}
 #bar{position:relative;margin:6px 0 10px;padding:6px 0}#segs{display:flex;gap:4px}#segs i{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}#segs i::before{content:"";display:block;height:100%;background:var(--acc);transform:translateX(-101%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}#segs i.on::before{transform:none}
 #goal{position:absolute;top:0;width:2px;height:18px;margin-inline-start:-3px;background:var(--ink)}
 #st{color:var(--mut);margin-bottom:10px}
-.h,#b-add{position:relative;display:flex;align-items:center;gap:16px;width:100%;min-height:72px;padding:10px 0;background:none;border-radius:0;border-bottom:1px solid var(--line);text-align:start}
+.h,.add{position:relative;display:flex;align-items:center;gap:16px;width:100%;min-height:72px;padding:10px 0;background:none;border-radius:0;border-bottom:1px solid var(--line);text-align:start}
 .h{animation:in .4s calc(var(--i)*40ms) cubic-bezier(.2,.8,.2,1) backwards}@keyframes in{from{opacity:0;transform:translateY(8px)}}
-@media (hover:hover){.h:hover,#b-add:hover{background:none}.h:not(:disabled):hover .o,#b-add:hover .o{border-color:var(--acc)}}
-.h>span:nth-child(2){flex:1}.h b,#b-add b{display:block;font-weight:500;font-size:18px;overflow-wrap:anywhere}.h small{color:var(--mut);font-size:15px;font-weight:400}.h small:empty{display:none}
+@media (hover:hover){.h:hover,.add:hover{background:none}.h:not(:disabled):hover .o,.add:hover .o{border-color:var(--acc)}}
+.h>span:nth-child(2){flex:1}.h b,.add b{display:block;font-weight:500;font-size:18px;overflow-wrap:anywhere}.h small{color:var(--mut);font-size:15px;font-weight:400}.h small:empty{display:none}
 .o{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid #7d908a;display:grid;place-items:center;transition:background .25s,border-color .25s}
 .o svg{width:24px;fill:none;stroke:var(--on);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset .3s .1s}
 .h[aria-pressed=true] .o{background:var(--acc);border-color:var(--acc)}.h[aria-pressed=true] svg{stroke-dashoffset:0}.h:disabled{color:inherit;cursor:default}.h:disabled .o{opacity:.6}
-#b-add{border:0;color:var(--acc)}#b-add .o{border-style:dashed;border-color:currentColor}#b-add .o svg{stroke:currentColor;stroke-width:2;stroke-dasharray:none}
+.add{border:0;color:var(--acc)}.add .o{border-style:dashed;border-color:currentColor}.add .o svg{stroke:currentColor;stroke-width:2;stroke-dasharray:none}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.acts button{flex:1 1 140px;padding:0 12px}
 .go{display:grid;place-items:center;width:100%;min-height:54px;background:var(--acc);color:var(--on);margin-top:22px;border-radius:12px;font-weight:600;text-decoration:none}.go:hover{background:var(--acc);filter:brightness(1.08)}.go:disabled{opacity:.4;cursor:default}
 #ice{display:grid;grid-template-columns:32px 1fr;gap:14px;align-items:center;background:var(--ice);color:var(--iink);border-radius:14px;padding:18px;margin:10px 0 14px}#ice svg{width:32px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#ice p{font-weight:500}#ice button{grid-column:1/-1;background:var(--iink);color:var(--ice)}
+/* Задачи и итоги */
+#tk{margin-top:34px}.task{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}.task .o{padding:0;min-height:44px;background:none}.task .o[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}.task .o[aria-pressed=true] svg{stroke-dashoffset:0}.tt{flex:1;min-height:72px;padding:10px 0;background:none;border-radius:0;text-align:start}.tt:hover{background:none}.tt b{display:block;font-size:18px;font-weight:500;overflow-wrap:anywhere}.tt small{color:var(--mut);font-size:15px;font-weight:400}.done b{color:var(--mut);text-decoration:line-through}.late small{color:var(--late);font-weight:500}
+#ms h3{margin-top:30px}.ms{display:grid;grid-template-columns:1fr 1fr;gap:20px 18px;border-top:2px solid var(--ink);margin-top:12px;padding-top:16px}.ms b{display:block;font-size:30px;line-height:1.1;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.ms span{font-size:15px;color:var(--mut)}.ms i{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.ms u{display:block;height:100%;border-radius:3px;background:var(--acc);transition:width .5s cubic-bezier(.2,.8,.2,1)}
 /* Серии: карточки с кругом */
 #tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .ses{--r:var(--acc);--t:#7f97903d;display:flex;flex-direction:column;align-items:center;gap:12px;min-height:0;padding:16px 10px 14px;border-radius:18px;font-weight:400;text-align:center;line-height:1.35}.ses:disabled{color:inherit;cursor:default}
