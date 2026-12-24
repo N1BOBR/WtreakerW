@@ -174,13 +174,22 @@ function drawTasks() {
   if ($('tl').dataset.v !== h) { const f = document.activeElement?.dataset?.td; $('tl').dataset.v = h; $('tl').innerHTML = h; if (f) [...$('tl').querySelectorAll('[data-td]')].find(e => e.dataset.td === f)?.focus({ preventScroll: true }); }
 }
 const putTask = (id, d) => { const a = S.tasks[id] || {}; S.tasks[id] = { ...a, ...d, u: Math.max(Date.now(), (a.u || 0) + 1) }; };
+// За сколько минут напомнить: в срок бот пишет всегда
+let lds = [], quiet = false;
+const LDS = [[5, '5 минут'], [10, '10 минут'], [30, '30 минут'], [60, '1 час'], [1440, '1 день']], ldName = l => (LDS.find(x => x[0] === l) || [])[1] || (l % 1440 ? l % 60 ? l + ' мин' : l / 60 + ' ч' : l / 1440 + ' дн');
+function drawLeads() {
+  const all = [...LDS.map(x => x[0]), ...lds.filter(l => !LDS.some(x => x[0] === l))];
+  $('lds').innerHTML = '<p>Напомнить в срок и ещё за:</p>' + all.map(l => `<button type="button" data-l="${l}" aria-pressed="${!quiet && lds.includes(l)}">${ldName(l)}</button>`).join('') + `<button type="button" data-l="0" aria-pressed="${quiet}">Не напоминать</button>`;
+  $('tkn').textContent = 'Время московское. ' + (CONFIG.bot && acc.tg ? '' : 'Чтобы приходили напоминания, подключи бота в настройках.');
+}
+$('lds').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; const l = +b.dataset.l; if (!l) quiet = !quiet; else if (quiet) { quiet = false; lds = [l]; } else lds = lds.includes(l) ? lds.filter(x => x !== l) : [...lds, l].sort((a, b) => b - a).slice(0, 4); drawLeads(); };
 const taskForm = id => { task = id; const a = id ? S.tasks[id] : null, t = a ? a.t : Math.ceil((Date.now() + 15 * 6e4) / 9e5) * 9e5; $('tkt').textContent = a ? 'Задача' : 'Новая задача'; $('i-tx').value = a ? a.x : ''; $('i-td').value = mskDay(t); $('i-tt').value = msTime(t); $('b-tdel').hidden = !a;
-  $('tkn').textContent = 'Время московское. ' + (CONFIG.bot && acc.tg ? 'Бот напомнит за 5 минут и в срок.' : 'Чтобы приходили напоминания, подключи бота в настройках.'); $('d-task').showModal(); };
+  quiet = !!a?.q; lds = Array.isArray(a?.r) ? [...a.r] : a?.w ? [] : [5]; drawLeads(); $('d-task').showModal(); };
 $('b-task').onclick = () => taskForm(null);
 $('tl').onclick = e => { const d = e.target.closest('[data-td]'), b = e.target.closest('[data-te]'); if (b) return taskForm(b.dataset.te); if (!d) return; const a = S.tasks[d.dataset.td]; putTask(d.dataset.td, { done: a.done ? 0 : Date.now() }); if (!a.done) navigator.vibrate?.(12); commit(); };
 $('f-task').onsubmit = e => { e.preventDefault(); const x = $('i-tx').value.trim(), t = toMs($('i-td').value, $('i-tt').value.slice(0, 5)), old = task && S.tasks[task]; if (!x) return; if (!(t > Date.now()) && !(old && old.t === t)) return toast('Это время уже прошло. Выбери более позднее.');
   if (!old && tasksOf(S).filter(a => !a.done).length >= 50) return toast('Задач уже 50. Сначала закрой лишние.');
-  putTask(task || 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), { x, t, ...(old && old.t === t ? {} : { w: 0, done: 0 }) }); $('d-task').close(); commit(); toast(old ? 'Задача сохранена.' : 'Задача записана.'); };
+  putTask(task || 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), { x, t, r: lds, q: quiet ? 1 : 0, w: 0, ...(old && old.t === t ? {} : { done: 0 }) }); $('d-task').close(); commit(); toast(old ? 'Задача сохранена.' : 'Задача записана.'); };
 $('b-tdel').onclick = () => { putTask(task, { del: true }); $('d-task').close(); commit(); toast('Задача удалена.'); };
 // Итоги месяца под календарём
 function drawMonth() {
