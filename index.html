@@ -50,6 +50,9 @@
 <div id="tgt" hidden><label for="s-m">Утром</label><select id="s-m"></select><label for="s-e">Вечером, если день ещё не в темпе</label><select id="s-e"></select></div>
 <h3>Копия данных</h3><p id="cpy"></p><p>Файл пригодится, если сменишь телефон или очистишь браузер.</p><div class="acts"><button id="b-exp">Сохранить копию</button><button id="b-imp">Загрузить копию</button></div><input type="file" id="s-file" accept=".json,application/json" hidden>
 <button class="go" id="b-ss">Готово</button></dialog>
-<dialog id="d-ses" aria-labelledby="ses"><form id="f-ses"><h2 id="ses"></h2><p>Если серия началась раньше, чем появился сайт, поставь настоящую дату.</p><label for="i-ses">Начало серии</label><input id="i-ses" type="date" required><p id="sesn"></p><button class="go">Сохранить</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
+<dialog id="d-ses" aria-labelledby="ses"><form id="f-ses"><h2 id="ses"></h2><p id="sesp"></p>
+<div id="sesw"><label for="i-sn">Название</label><input id="i-sn" maxlength="40" autocomplete="off" placeholder="Например, без сладкого"></div>
+<div class="when"><div><label for="i-ses">Начало</label><input id="i-ses" type="date" required></div><div><label for="i-set">Время</label><input id="i-set" type="time" required></div></div><p id="sesn"></p>
+<button class="go">Сохранить</button><button type="button" class="wide" id="b-re">Начать заново</button><button type="button" class="wide" id="b-del">Удалить серию</button><button type="button" class="wide" data-x>Закрыть</button></form></dialog>
 <div id="toast" role="status"></div>
 <script src="config.js"></script><script src="core.js"></script><script src="app.js"></script></body></html>

@@ -82,33 +82,52 @@ function countUp(el, to) {
   const t0 = performance.now(), f = n => { const t = Math.min(1, Math.max(0, (n - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - t, 3))); if (t < 1) cnt = requestAnimationFrame(f); }; el.textContent = 0; cnt = requestAnimationFrame(f);
 }
 const days = n => plural(n, 'день', 'дня', 'дней'), weeks = n => plural(n, 'неделя', 'недели', 'недель');
-// Круг серии: 24 деления это часы сегодняшнего дня, у недельной привычки деления это разы за неделю
-const hour = () => new Date(Date.now() + 3 * 36e5).getUTCHours();
+// Круг серии: 24 деления это часы текущих суток серии, у недельной привычки деления это разы за неделю
+const minute = () => Math.floor(Date.now() / 6e4);
 const ring = (n, all, on, unit, live) => `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<circle cx="60" cy="60" r="53" pathLength="${all * 10}" stroke-dasharray="${all > 12 ? 7 : 9} ${all * 10}" transform="rotate(${i / all * 360 - 90} 60 60)" class="${i < on ? 'on' : live && i === on ? 'cur' : ''}" style="--i:${i}"/>`).join('')}</svg><p><b class="${n > 999 ? 'xs' : n > 99 ? 'sm' : ''}">${n}</b>${unit}</p></div>`;
-const since = k => k ? 'с ' + fmt(k, { day: 'numeric', month: 'long', ...(k.slice(0, 4) === T.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(' г.', '') : 'ещё не началась';
-let tilesWas = '', hourWas = -1;
+// Момент по Москве из даты и времени и обратно
+const toMs = (k, t) => dnum(k) * 864e5 + (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : 0) * 6e4 - 3 * 36e5, msTime = ms => new Date(ms + 3 * 36e5).toISOString().slice(11, 16);
+const since = (k, t) => k ? 'с ' + fmt(k, { day: 'numeric', month: 'long', ...(k.slice(0, 4) === T.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(' г.', '') + (t ? ', ' + t : '') : 'ещё не началась';
+// Указанное время действует, пока серия начинается с той же даты
+const timeOf = (from, own, t) => from && from === own && t && t !== '00:00' ? t : '';
+let tilesWas = '', minWas = -1;
 function drawRuns(te = tempo(S, T), he = health(S, T)) {
-  const H = hourWas = hour(), rec = (n, u) => n ? `Рекорд: ${n} ${u}` : 'Всё впереди', L = habitsOn(S, T);
-  const card = (cls, ses, name, circle, a, b) => `<button class="ses ${cls}" ${ses ? `data-ses="${esc(ses)}"` : 'disabled'}><span class="nm">${esc(name)}</span>${circle}<span class="tx"><strong>${a}</strong><span>${b}</span>${ses ? '<u>Изменить начало</u>' : ''}</span></button>`;
-  const day = `Сегодня ${H}/24 ч`;
-  let h = card('s-tempo', '*tempo', 'В темпе', ring(te.run, 24, H, days(te.run), 1), day, `${cap(since(te.from))}<br>${rec(te.best, days(te.best))}`)
-    + (he.sick ? card('s-ill', '', 'Болею', ring(he.sick, 24, H, days(he.sick), 1), day, 'Серии на паузе, отдыхай') : card('s-ok', '*health', 'Без болезни', ring(he.run, 24, H, days(he.run), 1), day, `${cap(since(dstr(dnum(T) - he.run + 1)))}<br>${rec(he.best, days(he.best))}`));
+  minWas = minute(); const now = Date.now(), rec = (n, u) => n ? `Рекорд: ${n} ${u}` : 'Всё впереди', L = habitsOn(S, T), hours = ms => Math.floor(Math.max(0, now - ms) / 36e5) % 24;
+  const card = (cls, ses, name, circle, a, b) => `<button class="ses ${cls}" ${ses ? `data-ses="${esc(ses)}"` : 'disabled'}><span class="nm">${esc(name)}</span>${circle}<span class="tx"><strong>${a}</strong><span>${b}</span>${ses ? '<u>Изменить</u>' : ''}</span></button>`;
+  const clock = (cls, ses, name, n, from, t, tail) => { const ms = from ? toMs(from, t) : toMs(T), H = hours(ms); return card(cls, ses, name, ring(n, 24, H, days(n), 1), `${H}/24 ч ${Math.floor(Math.max(0, now - ms) / 6e4) % 60} мин`, cap(since(from, t)) + '<br>' + tail); };
+  const hf = dstr(dnum(T) - he.run + 1);
+  let h = clock('s-tempo', '*tempo', 'В темпе', te.run, te.from, timeOf(te.from, S.set.since, S.set.sinceT), rec(te.best, days(te.best)))
+    + (he.sick ? clock('s-ill', '', 'Болею', he.sick, dstr(dnum(T) - he.sick + 1), '', 'Серии на паузе') : clock('s-ok', '*health', 'Без болезни', he.run, hf, timeOf(hf, S.set.healthy, S.set.healthyT), rec(he.best, days(he.best))));
+  const own = seriesOf(S);
+  for (const x of own) { const n = Math.max(0, Math.floor((now - x.t) / 864e5)), b = Math.max(n, Math.floor((x.best || 0) / 864e5)); h += clock('s-own', x.id, x.name, n, mskDay(x.t), msTime(x.t), rec(b, days(b))); }
+  h += `<button class="ses s-add${own.length % 2 ? '' : ' full'}" data-ses="*new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nm">Добавить серию</span></button>`;
   for (const x of L.filter(x => x.per < 7)) { const r = habitRun(S, x.id, T), w = weekCount(S, T, x.id);
-    h += card('s-week', x.id, x.name, ring(r.run, x.per, w, weeks(r.run)), `${w} из ${x.per} на этой неделе`, `${cap(since(r.from))}<br>${r.total ? `${r.best ? rec(r.best, weeks(r.best)) + ', в' : 'В'}сего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}` : 'Всё впереди'}`); }
+    h += card('s-week', x.id, x.name, ring(r.run, x.per, w, weeks(r.run)), `${w} из ${x.per} на этой неделе`, `${cap(since(r.from, timeOf(r.from, x.since, x.sinceT)))}<br>${r.total ? `${r.best ? rec(r.best, weeks(r.best)) + ', в' : 'В'}сего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}` : 'Всё впереди'}`); }
   const rows = L.filter(x => x.per === 7).map(x => { const r = habitRun(S, x.id, T);
     const dots = Array.from({ length: 7 }, (_, i) => { const k = dstr(dnum(T) - 6 + i); return `<i class="${k < x.from ? 'no' : isSick(S, k) ? 'sick' : isDone(S, k, x.id) ? 'on' : isFrozen(S, k) ? 'ice' : ''}"></i>`; }).join('');
-    return `<button class="hr" data-ses="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${r.run ? cap(since(r.from)) : rec(r.best, days(r.best))}</small></span><span class="tr" aria-hidden="true">${dots}</span><span class="hn"><b>${r.run}</b> ${days(r.run)}</span></button>`; }).join('');
+    return `<button class="hr" data-ses="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${r.run ? cap(since(r.from, timeOf(r.from, x.since, x.sinceT))) : rec(r.best, days(r.best))}</small></span><span class="tr" aria-hidden="true">${dots}</span><span class="hn"><b>${r.run}</b> ${days(r.run)}</span></button>`; }).join('');
   if (tilesWas !== h + rows) { const f = document.activeElement?.dataset?.ses; $('runs').classList.toggle('first', !tilesWas); tilesWas = h + rows; $('tiles').innerHTML = h; $('hruns').innerHTML = rows; if (f) [...$('runs').querySelectorAll('[data-ses]')].find(e => e.dataset.ses === f)?.focus({ preventScroll: true }); }
   $('runs').hidden = !S.set.start;
 }
 // Начало серии можно поправить, записанные дни при этом не меняются
 let ses = null;
-$('runs').onclick = e => { const b = e.target.closest('[data-ses]'); if (!b) return; roll(); ses = b.dataset.ses; const h = S.habits[ses], name = ses === '*tempo' ? 'В темпе' : ses === '*health' ? 'Без болезни' : h.name;
-  const own = ses === '*tempo' ? S.set.start : ses === '*health' ? '' : h.from, cur = ses === '*tempo' ? tempo(S, T).from || S.set.since : ses === '*health' ? dstr(dnum(T) - health(S, T).run + 1) : habitRun(S, ses, T).from || h.since;
-  $('ses').textContent = name; $('i-ses').max = T; $('i-ses').value = cur || T; $('sesn').textContent = own ? `Дни на сайте записаны с ${fmt(own, { day: 'numeric', month: 'long' })}. Они не меняются: если там есть пропуск, серия считается после него.` : 'Если на сайте была отмечена болезнь, дни считаются после неё.'; $('d-ses').showModal(); };
-$('f-ses').onsubmit = e => { e.preventDefault(); roll(); const v = $('i-ses').value, u = Date.now(); if (!v || v > T || v < '1900-01-01') return toast('Выбери дату не позже сегодняшней.');
-  if (ses === '*tempo') S.set = { ...S.set, since: v, u }; else if (ses === '*health') S.set = { ...S.set, healthy: v, u }; else S.habits[ses] = { ...S.habits[ses], since: v, u };
-  $('d-ses').close(); commit(); toast('Начало серии сохранено.'); };
+$('runs').onclick = e => { const b = e.target.closest('[data-ses]'); if (!b) return; roll(); ses = b.dataset.ses; const h = S.habits[ses], mine = ses === '*new' || h?.kind === 'ser', now = Date.now();
+  let name, own = '', from, t = '';
+  if (mine) { name = h ? h.name : 'Новая серия'; from = mskDay(h ? h.t : now); t = msTime(h ? h.t : now); }
+  else if (ses === '*tempo') { name = 'В темпе'; own = S.set.start; from = tempo(S, T).from || S.set.since; t = timeOf(from, S.set.since, S.set.sinceT); }
+  else if (ses === '*health') { name = 'Без болезни'; from = dstr(dnum(T) - health(S, T).run + 1); t = timeOf(from, S.set.healthy, S.set.healthyT); }
+  else { name = h.name; own = h.from; from = habitRun(S, ses, T).from || h.since; t = timeOf(from, h.since, h.sinceT); }
+  $('ses').textContent = name; $('sesw').hidden = !mine; $('i-sn').required = mine; $('i-sn').value = h && mine ? h.name : ''; $('b-re').hidden = $('b-del').hidden = !(mine && h);
+  $('sesp').textContent = mine ? 'Счётчик идёт сам, отмечать ничего не нужно. Если серия прервалась, нажми «Начать заново».' : 'Если серия началась раньше, чем появился сайт, поставь настоящую дату и время.';
+  $('i-ses').max = T; $('i-ses').value = from || T; $('i-set').value = t || '00:00';
+  $('sesn').textContent = 'Время московское. ' + (mine ? '' : own ? `Дни на сайте записаны с ${fmt(own, { day: 'numeric', month: 'long' })}, они не меняются: если там есть пропуск, серия считается после него.` : 'Если на сайте была отмечена болезнь, дни считаются после неё.'); $('d-ses').showModal(); };
+$('f-ses').onsubmit = e => { e.preventDefault(); roll(); const v = $('i-ses').value, tm = $('i-set').value.slice(0, 5), u = Date.now(), name = $('i-sn').value.trim(); if (!v || v < '1900-01-01' || toMs(v, tm) > u) return toast('Это время ещё не наступило. Выбери более раннее.');
+  if (ses === '*new' || S.habits[ses]?.kind === 'ser') { if (!name) return toast('Напиши название серии.');
+    if (ses === '*new') S.habits['r' + u.toString(36)] = { name, kind: 'ser', t: toMs(v, tm), made: u, best: 0, note: '', per: 7, order: 0, from: SER, u }; else S.habits[ses] = { ...S.habits[ses], name, t: toMs(v, tm), u }; }
+  else if (ses === '*tempo') S.set = { ...S.set, since: v, sinceT: tm, u }; else if (ses === '*health') S.set = { ...S.set, healthy: v, healthyT: tm, u }; else S.habits[ses] = { ...S.habits[ses], since: v, sinceT: tm, u };
+  $('d-ses').close(); commit(); toast(ses === '*new' ? 'Серия пошла.' : 'Начало серии сохранено.'); };
+$('b-re').onclick = () => { const h = S.habits[ses], u = Date.now(); if (!confirm(`Начать «${h.name}» заново с этой минуты? Рекорд сохранится.`)) return; S.habits[ses] = { ...h, best: Math.max(h.best || 0, u - h.t), t: u, u }; $('d-ses').close(); commit(); toast('Начинаем заново. Рекорд на месте.'); };
+$('b-del').onclick = () => { const h = S.habits[ses]; if (!confirm(`Удалить серию «${h.name}»?`)) return; S.habits[ses] = { ...h, del: true, u: Date.now() }; $('d-ses').close(); commit(); toast('Серия удалена.'); };
 
 let shown = null;
 function render() {
@@ -236,7 +255,7 @@ $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
 function roll() { if (today() !== T) render(); }
-setInterval(() => { roll(); backup(); if (hour() !== hourWas) drawRuns(); }, 5000);
+setInterval(() => { roll(); backup(); if (minute() !== minWas) drawRuns(); }, 5000);
 setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
 addEventListener('online', sync);
 // Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую

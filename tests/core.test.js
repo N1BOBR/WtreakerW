@@ -5,7 +5,7 @@ const logs=[],cells={},cache={};const P={TOKEN:'t',SITE:'https://x.github.io/v'}
 const mkSheet=(cells,name)=>({getName:()=>name,setName(n){name=n;return this},copyTo(){const c=mkSheet(JSON.parse(JSON.stringify(cells)),'?');sheets.push(c);return c},getLastRow:()=>Math.max(0,...Object.keys(cells).map(Number)),getMaxRows:()=>9,getMaxColumns:()=>9,deleteRow(r){const n=Math.max(...Object.keys(cells).map(Number));for(let i=r;i<n;i++)cells[i]=cells[i+1];delete cells[n]},
  getRange(r,c,h=1,w=1){const o={setNumberFormat:()=>o,setValue(v){return o.setValues([[v]])},setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(cells[r+i]??=[])[c+j]=String(y)}));return o},getValues:()=>Array.from({length:h},(_,i)=>Array.from({length:w},(_,j)=>cells[r+i]?.[c+j]??'')),getDisplayValues(){return o.getValues()}};return o}});const sheets=[];const sh=mkSheet(cells,'Лист1');sheets.push(sh);
 const X={Date:FD,console,JSON,Math,Object,
- PropertiesService:{getScriptProperties:()=>({getProperty:k=>P[k]??null,setProperty:(k,v)=>P[k]=v})},
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>P[k]??null,setProperty:(k,v)=>P[k]=v,deleteProperty:k=>delete P[k]})},
  SpreadsheetApp:{create:()=>({getSheets:()=>sheets,getId:()=>'id'}),openById:()=>({getSheets:()=>sheets.slice(),deleteSheet:s=>sheets.splice(sheets.indexOf(s),1)}),flush(){}},
  ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased:()=>({everyMinutes:()=>({create(){}})})})},Logger:{log:t=>logs.push(t)},
  CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>cache[k]=v,remove:k=>delete cache[k]})},
@@ -13,7 +13,7 @@ const X={Date:FD,console,JSON,Math,Object,
  ContentService:{MimeType:{},createTextOutput:t=>({setMimeType:()=>t})},
  Utilities:{getUuid:()=>'u'+Math.random(),DigestAlgorithm:{},Charset:{UTF_8:'u'},computeDigest:(a,s)=>[...require('crypto').createHash('sha256').update(s).digest()].map(b=>b>127?b-256:b)},
  UrlFetchApp:{fetch(u,o){const m=u.split('/').pop(),b=JSON.parse(o.payload);let r={ok:true,result:{username:'b'}};if(m=='getUpdates'){r.result=ups.filter(x=>x.update_id>=b.offset)}if(m=='sendMessage')sent.push(b);return{getContentText:()=>JSON.stringify(r),getResponseCode:()=>200}}}};
-vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,editHabit,habitsOn,habitRun}',X);const E=X.E;
+vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,parseTask,editHabit,seriesOf,passed,habitsOn,habitRun}',X);const E=X.E;
 const H=n=>Object.fromEntries(Array.from({length:n},(_,i)=>['h'+i,{name:'Дело'+i,note:'',per:7,order:i,from:'2026-11-20',u:1}]));
 const mk=(days)=>{const s=E.emptyState();s.habits=H(4);s.set={start:'2026-11-20',healthy:'2026-11-20',u:1,m:'08:30',e:'21:00',name:'Мама'};for(const d of days)for(const i of[0,1,2])E.mark(s,d,'h'+i,true);return s};
 const R=(a,b)=>{const r=[];for(let t=Date.parse(a);t<=Date.parse(b);t+=864e5)r.push(new Date(t).toISOString().slice(0,10));return r};
@@ -45,6 +45,8 @@ s=mk(R('2026-12-10','2026-12-23'));s.set.since='2026-11-10';A.equal(E.tempo(s,T)
 s=mk(R('2026-11-21','2026-11-22'));s.set.since='2026-11-10';b=E.broken(s,'2026-11-23');A.deepEqual([b.run,b.can],[12,true]);
 s=mk(R('2026-11-20','2026-12-23'));s.habits.h0.since='2026-11-10';A.equal(E.habitRun(s,'h0',T).run,44);
 s.habits.gym={name:'Зал',per:1,order:9,from:'2026-12-14',since:'2026-11-30',u:1};E.mark(s,'2026-12-14','gym',true);A.equal(E.habitRun(s,'gym',T).run,3);
+// свои серии не попадают в дела и темп, но синхронизируются
+s=mk([T]);s.habits.r1={name:'Без сладкого',kind:'ser',t:1,made:1,best:0,per:7,order:0,from:'9999-12-31',u:1};A.equal(E.score(s,T).n,4);m=E.merge(E.emptyState(),s);A.equal(E.seriesOf(m)[0].name,'Без сладкого');A.equal(E.passed(4*864e5+3*36e5+12*6e4),'4 дня 3 ч 12 мин');A.equal(E.passed(5*6e4),'5 мин');
 // начало Code.gs это копия core.js
 A(fs.readFileSync('bot/Code.gs','utf8').startsWith(fs.readFileSync('core.js','utf8')),'Code.gs не совпадает с core.js');
 // бот
@@ -83,6 +85,19 @@ A.equal(go(29).length,0);r=go(1);A.equal(r[0].text,'Пора: Витамины')
 clock=Date.UTC(2026,11,28,18,0);A.equal(go(0).length,1);ups=[msg(23,'/stop')];X.tick();clock=Date.UTC(2026,11,29,6,0);A.equal(go(0).length,0);
 const on=E.emptyState();on.set={start:'2026-12-28',m:'',e:'',off:false,u:clock+1};post(k5,on);r=go(0);A.match(r[0].text,/Витамины\n• Зал$/);
 const ill=E.emptyState();ill.sick.a={from:'2026-12-30',to:'',u:1};post(k5,ill);clock=Date.UTC(2026,11,30,6,0);A.equal(go(0).length,0);clock=t24}
+// задачи текстом. Сейчас четверг, 24 декабря 2026, 21:30 по Москве
+{const N=Date.UTC(2026,11,24,18,30),at=(t)=>{const r=E.parseTask(t,N);return r&&(r.err||new Date(r.t+3*36e5).toISOString().slice(0,16)+' '+r.x)};
+for(const [t,want] of [
+['завтра в 18:30 позвонить врачу','2026-12-25T18:30 Позвонить врачу'],['Поставь задачу на 22:15 выключить духовку','2026-12-24T22:15 Выключить духовку'],
+['поставь задачу позвонить маме в 9','2026-12-25T09:00 Позвонить маме'],['напомни мне в 7 вечера полить цветы','2026-12-25T19:00 Полить цветы'],
+['через 20 минут снять бельё','2026-12-24T21:50 Снять бельё'],['через час чай','2026-12-24T22:30 Чай'],['через полчаса чай','2026-12-24T22:00 Чай'],['через 2 часа и 15 минут чай','2026-12-24T23:45 Чай'],
+['в пятницу в 10 к врачу','2026-12-25T10:00 К врачу'],['в четверг в 10:00 к врачу','2026-12-31T10:00 К врачу'],['31 декабря в 23:00 шампанское','2026-12-31T23:00 Шампанское'],['5 января в 12 ч гости','2027-01-05T12:00 Гости'],
+['28.12 в 14.30 стоматолог','2026-12-28T14:30 Стоматолог'],['купить еды на 2 человека завтра в 18:00','2026-12-25T18:00 Купить еды на 2 человека'],['послезавтра в 8 утра анализы','2026-12-26T08:00 Анализы'],['сделай уроки в 23:00','2026-12-24T23:00 Сделай уроки'],
+['сегодня в 10 чай','past'],['завтра позвонить','time'],['напомни позвонить','time'],['в 25:00 чай','time'],['31.02 в 10:00 чай','date'],['каждый день в 9 таблетки','repeat'],['привет',null],['через 3 дня в 10:00 отчёт','2026-12-27T10:00 Отчёт']]) A.equal(at(t),want,t);
+clock=N;const last=()=>sent.at(-1),run=()=>{sent=[];X.tick();ups=[];return sent};ups=[{update_id:24,message:{text:'сегодня в 22:00 таблетка',date:N/1000,chat:{id:5,type:'private'}}}];run();A.match(last().text,/^Записал: Таблетка\nСегодня в 22:00\. Напомню за 5 минут/);
+clock=N+24*6e4;A.equal(run().length,0);clock=N+25*6e4;A.equal(run()[0].text,'Скоро, в 22:00: Таблетка');A.equal(run().length,0);clock=N+30*6e4;const g=run();A.equal(g[0].text,'Пора: Таблетка');const pid=g[0].reply_markup.inline_keyboard[0][1].callback_data;A.equal(run().length,0);
+ups=[cb(25,pid,clock)];run();A.match(last().text,/напомню в 22:30/);clock+=29*6e4;A.equal(run().length,0);clock+=6e4;const d=run()[0];ups=[msg(26,'/tasks')];run();A.match(last().text,/Задач пока нет/);ups=[cb(27,d.reply_markup.inline_keyboard[0][0].callback_data,clock)];run();A.equal(last().text,'Готово: Таблетка');
+ups=[msg(28,'через 3 минуты чай')];run();A.match(last().text,/Напомню в это время/);clock+=3*6e4;A.equal(run()[0].text,'Пора: Чай');clock=t24}
 // копии раз в 12 часов
 sheets.length=1;P.COPY='0';const t0=clock;X.tick();X.tick();A.equal(sheets.length,2);A.match(sheets[1].getName(),/^Копия 2026-12-24 \d\d-\d\d$/);clock+=11*36e5;X.tick();A.equal(sheets.length,2);
 for(let i=0;i<16;i++){clock+=12*36e5+1;X.tick()}A.equal(sheets.length,15);

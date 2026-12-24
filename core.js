@@ -85,6 +85,11 @@ function habitRun(s, id, today) {
   }
   return { run, best, total, from: run ? from : '' };
 }
+// Свои серии («Без сладкого»): секундомер от момента t. Лежат среди привычек с kind 'ser' и датой из далёкого будущего,
+// поэтому в список дел и в темп не попадают, а синхронизируются как всё остальное
+const SER = '9999-12-31';
+const seriesOf = s => Object.keys(s.habits).map(id => Object.assign({ id }, s.habits[id])).filter(h => h.kind === 'ser' && !h.del).sort((a, b) => a.made - b.made);
+const passed = ms => { const m = Math.max(0, Math.floor(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24; return (d ? d + ' ' + plural(d, 'день', 'дня', 'дней') + ' ' : '') + (d || h ? h + ' ч ' : '') + m % 60 + ' мин'; };
 function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
   d[id] = on ? t : -t;
