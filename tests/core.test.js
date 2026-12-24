@@ -14,7 +14,7 @@ const X={Date:FD,console,JSON,Math,Object,
  Utilities:{getUuid:()=>'u'+Math.random(),DigestAlgorithm:{},Charset:{UTF_8:'u'},computeDigest:(a,s)=>[...require('crypto').createHash('sha256').update(s).digest()].map(b=>b>127?b-256:b)},
  HtmlService:{createHtmlOutput:t=>t},
  UrlFetchApp:{fetchAll(L){return L.map(o=>this.fetch(o.url,o))},fetch(u,o){if(!u.includes('api.telegram')){const t=u.includes('config.js')?"api: 'https://script.google.com/macros/s/AB-c/exec'":JSON.stringify({ver:liveVer});return{getContentText:()=>t,getResponseCode:()=>200}}const m=u.split('/').pop(),b=JSON.parse(o.payload);calls.push(m);if(m=='setWebhook')hook=b.url;if(m=='deleteWebhook')hook='';let r={ok:true,result:{username:'b'}};if(m=='getUpdates'){r.result=ups.filter(x=>x.update_id>=b.offset)}if(m=='getWebhookInfo')r.result={url:hook,...hookInfo};if(m=='sendMessage'||m=='editMessageText')sent.push(b);return{getContentText:()=>JSON.stringify(r),getResponseCode:()=>200}}}};
-vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,parseTask,editHabit,freqText,offDay,nextDay,suggest,planned,agenda,partOf,guideOf,GUIDE,seriesOf,passed,habitsOn,habitRun}',X);const E=X.E;
+vm.createContext(X);vm.runInContext(fs.readFileSync('bot/Code.gs','utf8')+';globalThis.E={emptyState,mark,tempo,health,setSick,broken,restore,freezesLeft,merge,score,mskDay,healthNow,parseTask,editHabit,freqText,offDay,nextDay,suggest,planned,agenda,partOf,guideOf,GUIDE,seriesOf,passed,habitsOn,habitRun}',X);const E=X.E;
 const H=n=>Object.fromEntries(Array.from({length:n},(_,i)=>['h'+i,{name:'Дело'+i,note:'',per:7,order:i,from:'2026-11-20',u:1}]));
 const mk=(days)=>{const s=E.emptyState();s.habits=H(4);s.set={start:'2026-11-20',healthy:'2026-11-20',u:1,m:'08:30',e:'21:00',name:'Мама'};for(const d of days)for(const i of[0,1,2])E.mark(s,d,'h'+i,true);return s};
 const R=(a,b)=>{const r=[];for(let t=Date.parse(a);t<=Date.parse(b);t+=864e5)r.push(new Date(t).toISOString().slice(0,10));return r};
@@ -54,6 +54,8 @@ A(E.GUIDE.length===12&&E.GUIDE.every(g=>g.how.length>1&&g.t.length&&'mde'.includ
 s=E.emptyState();s.set={start:T,u:1};const hq=(name,at,order,x)=>({name,per:7,order,from:T,u:1,at,...x});s.habits={a:hq('Лечь вовремя',['22:30'],0),b:hq('Своё',[],1),c:hq('Зарядка',['07:15'],2),d:hq('Витамины',['08:00','20:00'],3),e:hq('Зал',['18:00'],4,{per:3,wd:[1]})};s.tasks={t1:{x:'Врач',t:Date.UTC(2026,11,24,9),u:1}};
 A.deepEqual(E.planned(s,T).map(h=>h.id),['c','d','a','b','e']);b=E.agenda(s,T,Date.UTC(2026,11,24,10));A.deepEqual([b.now.id,b.next.id,b.list.length],['t1','d',5]); // четверг, зала сегодня нет
 A.equal(E.freqText({per:3,wd:[1,3,5]}),'По дням: Пн, Ср, Пт');A.equal(E.freqText({per:3,wd:[]}),'3 раза в неделю, дни любые');A.equal(E.offDay({per:3,wd:[1,3,5]},T),true);A.equal(E.nextDay({per:1,wd:[1]},T),'Пн');A.equal(E.offDay({per:3,wd:[]},T),false);
+// дни без болезни от точного времени: полные сутки
+s=mk([]);s.set={start:T,healthy:T,healthyT:'10:00',u:1};const hn=(d,h,m=0)=>E.healthNow(s,'2026-12-'+d,Date.UTC(2026,11,d,h-3,m));A.deepEqual([hn(24,23).text,hn(24,23).days,hn(24,10,20).text],['13 часов',0,'20 мин']);A.equal(hn(25,9,59).text,'23 часа');A.deepEqual([hn(25,10).text,hn(25,10).best],['1 день',1]);s.set.healthyT='';A.equal(hn(24,23).text,'1 день');
 // начало Code.gs это копия core.js
 A(fs.readFileSync('bot/Code.gs','utf8').startsWith(fs.readFileSync('core.js','utf8')),'Code.gs не совпадает с core.js');
 // бот

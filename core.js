@@ -65,6 +65,13 @@ function health(s, today) {
   const run = Math.max(0, t - from + 1);
   return { sick: 0, run, best: Math.max(best, run) };
 }
+// Дни без болезни для показа. Если указано время начала, считаем полные сутки от него: 13 часов это ещё не день
+function healthNow(s, today, nowMs) {
+  const h = health(s, today), from = dstr(dnum(today) - h.run + 1), t = s.set.healthyT;
+  if (h.sick || !h.run || !t || t === '00:00' || from !== s.set.healthy) return { sick: h.sick, days: h.run, best: h.best, text: h.run + ' ' + plural(h.run, 'день', 'дня', 'дней') };
+  const ms = Math.max(0, nowMs - (dnum(from) * 864e5 + (+t.slice(0, 2) * 60 + +t.slice(3, 5)) * 6e4 - 3 * 36e5)), d = Math.floor(ms / 864e5), hr = Math.floor(ms / 36e5);
+  return { sick: 0, days: d, best: h.best > h.run ? h.best : d, text: d ? d + ' ' + plural(d, 'день', 'дня', 'дней') : hr ? hr + ' ' + plural(hr, 'час', 'часа', 'часов') : Math.floor(ms / 6e4) + ' мин' };
+}
 function weekCount(s, k, id) {
   const n = dnum(k), mon = n - (new Date(n * 864e5).getUTCDay() + 6) % 7;
   let c = 0; for (let i = 0; i < 7; i++) if (isDone(s, dstr(mon + i), id)) c++;

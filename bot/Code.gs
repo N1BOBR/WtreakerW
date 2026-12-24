@@ -65,6 +65,13 @@ function health(s, today) {
   const run = Math.max(0, t - from + 1);
   return { sick: 0, run, best: Math.max(best, run) };
 }
+// Дни без болезни для показа. Если указано время начала, считаем полные сутки от него: 13 часов это ещё не день
+function healthNow(s, today, nowMs) {
+  const h = health(s, today), from = dstr(dnum(today) - h.run + 1), t = s.set.healthyT;
+  if (h.sick || !h.run || !t || t === '00:00' || from !== s.set.healthy) return { sick: h.sick, days: h.run, best: h.best, text: h.run + ' ' + plural(h.run, 'день', 'дня', 'дней') };
+  const ms = Math.max(0, nowMs - (dnum(from) * 864e5 + (+t.slice(0, 2) * 60 + +t.slice(3, 5)) * 6e4 - 3 * 36e5)), d = Math.floor(ms / 864e5), hr = Math.floor(ms / 36e5);
+  return { sick: 0, days: d, best: h.best > h.run ? h.best : d, text: d ? d + ' ' + plural(d, 'день', 'дня', 'дней') : hr ? hr + ' ' + plural(hr, 'час', 'часа', 'часов') : Math.floor(ms / 6e4) + ' мин' };
+}
 function weekCount(s, k, id) {
   const n = dnum(k), mon = n - (new Date(n * 864e5).getUTCDay() + 6) % 7;
   let c = 0; for (let i = 0; i < 7; i++) if (isDone(s, dstr(mon + i), id)) c++;
@@ -190,7 +197,7 @@ function merge(a, b) {
 // В «Свойствах скрипта» нужны TOKEN (от @BotFather) и SITE (адрес сайта, https://…/).
 // Один раз запусти setup, затем опубликуй как веб-приложение (см. README).
 const COL = { key: 0, chat: 1, m: 2, e: 3, lastM: 4, lastE: 5, state: 6, login: 16, pass: 17, sent: 18, tasks: 19, pend: 20 }, CHUNK = 45000, PARTS = 10, MAX_USERS = 100;
-const VER = 8; // номер версии: поменяй его, когда меняешь код бота
+const VER = 9; // номер версии: поменяй его, когда меняешь код бота
 const props = () => PropertiesService.getScriptProperties();
 let sheet_, token_; // Google обнуляет их при каждом запуске
 const sheet = () => sheet_ || (sheet_ = SpreadsheetApp.openById(props().getProperty('SHEET')).getSheets()[0]);
@@ -390,7 +397,7 @@ function status(s, day, brief) {
   if (h.sick) return `Болеешь ${h.sick}-й день. Отдыхай, серия в темпе (${days(t.run)}) подождёт.`;
   const b = broken(s, day), ice = b && b.can ? `\n\nСерия прервалась. Заморозка вернёт ${days(b.run)}, нужно заморозок: ${b.miss.length}.` : '';
   const left = planned(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name + (timesOf(x).length ? ', ' + timesText(timesOf(x)) : ''));
-  return `В темпе: ${days(t.run)}\nБез болезни: ${days(h.run)}` + (!c.n ? '' : `\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`)) + (left.length && !brief ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
+  return `В темпе: ${days(t.run)}\nБез болезни: ${healthNow(s, day, Date.now()).text}` + (!c.n ? '' : `\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`)) + (left.length && !brief ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
 }
 function vToday(k, s, day, pre) {
   const t = Date.now(), end = (dnum(day) + 1) * 864e5 - 3 * 36e5, T = open(s).filter(a => a.t < end), n = dnum(day), sick = isSick(s, day), b = broken(s, day);
@@ -451,7 +458,7 @@ function vStats(k, s, day) {
   const kb = { inline_keyboard: [[{ text: 'Подробнее на сайте', url: link(k) }]] }; if (!s.set.start) return { text: status(s, day), kb };
   const te = tempo(s, day), h = health(s, day), m = monthStats(s, day.slice(0, 7), day), L = habitsOn(s, day), t = Date.now();
   const runs = L.map(x => { const r = habitRun(s, x.id, day); return `• ${x.name}: ` + (x.per === 7 ? days(r.run) : `${r.run} ${plural(r.run, 'неделя', 'недели', 'недель')}, на этой ${weekCount(s, day, x.id)} из ${x.per}`); });
-  return { text: `В темпе: ${days(te.run)}, рекорд ${te.best}\n` + (h.sick ? `Болеешь: ${h.sick}-й день` : `Без болезни: ${days(h.run)}, рекорд ${h.best}`) + seriesOf(s).map(x => `\n${x.name}: ${passed(t - x.t)}`).join('') + `\n\nЭтот месяц:\nДней в темпе: ${m.ok} из ${m.days}\nОтметок: ${m.done} из ${m.all}` + (m.all ? ` (${Math.round(m.done / m.all * 100)}%)` : '') + `\nСделано задач: ${m.tasks}\nЗаморозок осталось: ${freezesLeft(s, day)} из ${FREEZES}` + (runs.length ? '\n\nПодряд:\n' + runs.join('\n') : ''), kb };
+  return { text: `В темпе: ${days(te.run)}, рекорд ${te.best}\n` + (h.sick ? `Болеешь: ${h.sick}-й день` : `Без болезни: ${healthNow(s, day, t).text}, рекорд ${healthNow(s, day, t).best}`) + seriesOf(s).map(x => `\n${x.name}: ${passed(t - x.t)}`).join('') + `\n\nЭтот месяц:\nДней в темпе: ${m.ok} из ${m.days}\nОтметок: ${m.done} из ${m.all}` + (m.all ? ` (${Math.round(m.done / m.all * 100)}%)` : '') + `\nСделано задач: ${m.tasks}\nЗаморозок осталось: ${freezesLeft(s, day)} из ${FREEZES}` + (runs.length ? '\n\nПодряд:\n' + runs.join('\n') : ''), kb };
 }
 const HELP = 'Пиши обычными словами, я пойму.\n\nЗаписать\n• завтра в 18:30 врач, напомни за час\n• через 20 минут снять бельё\n• мой день: в 8 зарядка, в 10 созвон, с 15 до 16 врач\n\nОтметить\n• сделал зарядку и выпил витамины\n• сделал всё, кроме зала\n• я заболел, я выздоровел\n\nИзменить\n• перенеси врача на 19:00\n• поменяй время зарядки на 8:00\n• не напоминай про зарядку\n• удали задачу врач\n\nПривычки и серии\n• зал по понедельникам и средам в 19:00\n• напоминай пить воду каждые 2 часа\n• не курю с 20 декабря\n\nСпросить\n• когда врач, что сейчас делать, как делать зарядку\n• что завтра, сколько дней я не болею';
 const LOST = 'Не понял. Можно так:\n• сделал зарядку\n• завтра в 18:30 врач\n• перенеси врача на 19:00\n• когда врач\nИли нажми кнопку внизу.';
@@ -855,7 +862,7 @@ function onUpdate(up) {
       }
       if (/^(а )?сколько( я)?( уже)?( дней| времени)? /.test(n + ' ')) {
         const S = find(seriesOf(s0), text), H = habitsOn(s0, day).filter(h => find([h], text).length), he = health(s0, day), te = tempo(s0, day);
-        if (S.length) return send(S.map(x => `${x.name}: ${run(x)}`).join('\n')); if (has(/ (болею|болезн|здоров)/)) return send(he.sick ? `Болеешь ${he.sick}-й день.` : `Без болезни: ${days(he.run)}. Рекорд: ${days(he.best)}.`);
+        if (S.length) return send(S.map(x => `${x.name}: ${run(x)}`).join('\n')); if (has(/ (болею|болезн|здоров)/)) return send(he.sick ? `Болеешь ${he.sick}-й день.` : `Без болезни: ${healthNow(s0, day, t0).text}. Рекорд: ${days(healthNow(s0, day, t0).best)}.`);
         if (has(/ осталось /)) return today(s0); if (H.length === 1) { const r = habitRun(s0, H[0].id, day); return send(`${H[0].name}: ` + (H[0].per === 7 ? days(r.run) : r.run + ' ' + plural(r.run, 'неделя', 'недели', 'недель')) + ` подряд, всего ${r.total} ${plural(r.total, 'раз', 'раза', 'раз')}.`); }
         if (has(/ (темп|темпе|подряд|серия) /)) return send(`В темпе: ${days(te.run)}. Рекорд: ${days(te.best)}.`);
       }

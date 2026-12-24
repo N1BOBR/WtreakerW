@@ -95,10 +95,10 @@ let tilesWas = '', minWas = -1;
 function drawRuns(te = tempo(S, T), he = health(S, T)) {
   minWas = minute(); const now = Date.now(), rec = (n, u) => n ? `Рекорд: ${n} ${u}` : 'Всё впереди', L = habitsOn(S, T), hours = ms => Math.floor(Math.max(0, now - ms) / 36e5) % 24;
   const card = (cls, ses, name, circle, a, b) => `<button class="ses ${cls}" ${ses ? `data-ses="${esc(ses)}"` : 'disabled'}><span class="nm">${esc(name)}</span>${circle}<span class="tx"><strong>${a}</strong><span>${b}</span>${ses ? '<u>Изменить</u>' : ''}</span></button>`;
-  const clock = (cls, ses, name, n, from, t, tail) => { const ms = from ? toMs(from, t) : toMs(T), H = hours(ms); return card(cls, ses, name, ring(n, 24, H, days(n), 1), `${H}/24 ч ${Math.floor(Math.max(0, now - ms) / 6e4) % 60} мин`, cap(since(from, t)) + '<br>' + tail); };
-  const hf = dstr(dnum(T) - he.run + 1);
+  const clock = (cls, ses, name, n, from, t, tail) => { const ms = from ? toMs(from, t) : toMs(T), H = hours(ms); return card(cls, ses, name, ring(!n && from && t ? H : n, 24, H, !n && from && t ? plural(H, 'час', 'часа', 'часов') : days(n), 1), `${H}/24 ч ${Math.floor(Math.max(0, now - ms) / 6e4) % 60} мин`, cap(since(from, t)) + '<br>' + tail); };
+  const hf = dstr(dnum(T) - he.run + 1), hn = healthNow(S, T, now);
   let h = clock('s-tempo', '*tempo', 'В темпе', te.run, te.from, timeOf(te.from, S.set.since, S.set.sinceT), rec(te.best, days(te.best)))
-    + (he.sick ? clock('s-ill', '', 'Болею', he.sick, dstr(dnum(T) - he.sick + 1), '', 'Серии на паузе') : clock('s-ok', '*health', 'Без болезни', he.run, hf, timeOf(hf, S.set.healthy, S.set.healthyT), rec(he.best, days(he.best))));
+    + (he.sick ? clock('s-ill', '', 'Болею', he.sick, dstr(dnum(T) - he.sick + 1), '', 'Серии на паузе') : clock('s-ok', '*health', 'Без болезни', hn.days, hf, timeOf(hf, S.set.healthy, S.set.healthyT), rec(hn.best, days(hn.best))));
   const own = seriesOf(S);
   for (const x of own) { const n = Math.max(0, Math.floor((now - x.t) / 864e5)), b = Math.max(n, Math.floor((x.best || 0) / 864e5)); h += clock('s-own', x.id, x.name, n, mskDay(x.t), msTime(x.t), rec(b, days(b))); }
   h += `<button class="ses s-add${own.length % 2 ? '' : ' full'}" data-ses="*new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nm">Добавить серию</span></button>`;
@@ -204,7 +204,7 @@ function render() {
   const hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 5 ? 'Доброй ночи' : hr < 12 ? 'Доброе утро' : hr < 18 ? 'Добрый день' : 'Добрый вечер'; $('hello').textContent = S.set.name ? hi + ', ' + S.set.name : 'В темпе';
   if (shown === null) countUp($('run'), te.run); else if (shown !== te.run) { cancelAnimationFrame(cnt); $('run').textContent = te.run; } $('runl').textContent = plural(te.run, 'день', 'дня', 'дней') + ' в темпе';
   if (shown !== null && te.run > shown) { $('run').classList.remove('pop'); void $('run').offsetWidth; $('run').classList.add('pop'); } shown = te.run;
-  $('hp').textContent = he.sick ? `Болею ${he.sick}-й день, серия в темпе ждёт` : `${he.run} ${plural(he.run, 'день', 'дня', 'дней')} без болезни`;
+  $('hp').textContent = he.sick ? `Болею ${he.sick}-й день, серия в темпе ждёт` : `${healthNow(S, T, Date.now()).text} без болезни`;
   $('dt').textContent = D === T ? 'Сегодня, ' + fmt(D, { day: 'numeric', month: 'long' }) : cap(fmt(D, { weekday: 'long', day: 'numeric', month: 'long' }));
   $('b-now').hidden = D === T;
   const left = sc.need - sc.done;
@@ -327,7 +327,7 @@ $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
 function roll() { if (today() !== T) render(); }
-setInterval(() => { roll(); backup(); if (minute() !== minWas) { drawRuns(); drawTasks(); drawNext(); } }, 5000);
+setInterval(() => { roll(); backup(); if (minute() !== minWas) { drawRuns(); drawTasks(); drawNext(); const he = healthNow(S, T, Date.now()); if (!he.sick) $('hp').textContent = he.text + ' без болезни'; } }, 5000);
 setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
 addEventListener('online', sync);
 // Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую
