@@ -8,7 +8,9 @@ const FREEZES = 2; // заморозок на календарный месяц
 const mskDay = ms => new Date(ms + 3 * 36e5).toISOString().slice(0, 10);
 const emptyState = () => ({ habits: {}, days: {}, sick: {}, frz: {}, set: { u: 0 } });
 
-const habitsOn = (s, k) => Object.keys(s.habits).map(id => Object.assign({ id }, s.habits[id]))
+// Частоту привычки можно поменять, но для прошлых дней действует прежняя: она лежит в was
+const perOn = (h, k) => { const w = (h.was || []).find(x => k < x.to); return w ? w.per : h.per; };
+const habitsOn = (s, k) => Object.keys(s.habits).map(id => Object.assign({ id }, s.habits[id], { per: perOn(s.habits[id], k) }))
   .filter(h => h.from <= k && (!h.to || k < h.to)).sort((a, b) => a.order - b.order);
 const isDone = (s, k, id) => ((s.days[k] || {})[id] || 0) > 0;
 const isSick = (s, k) => Object.values(s.sick).some(p => !p.del && p.from <= k && (!p.to || k <= p.to));
@@ -20,13 +22,15 @@ function score(s, k) {
   const need = Math.ceil(list.length * GOAL - 1e-9);
   return { n: list.length, done, need, ok: list.length > 0 && done >= need };
 }
+// День, который продолжает серию: в темпе и без болезни (болезнь ставит серию на паузу)
+const counts = (s, k) => !isSick(s, k) && score(s, k).ok;
 // Серия «в темпе»: дни болезни и заморозки её не увеличивают и не сбрасывают, сегодняшний день ещё не проигран
 function tempo(s, today) {
   let run = 0, best = 0;
   if (!s.set.start) return { run, best };
   for (let n = dnum(s.set.start), t = dnum(today); n <= t; n++) {
     const k = dstr(n);
-    if (score(s, k).ok) { run++; best = Math.max(best, run); }
+    if (counts(s, k)) { run++; best = Math.max(best, run); }
     else if (!isSick(s, k) && !isFrozen(s, k) && n < t) run = 0;
   }
   return { run, best };
@@ -35,10 +39,10 @@ const freezesLeft = (s, k) => Math.max(0, FREEZES - Object.keys(s.frz).filter(d 
 // Последний пропуск, из-за которого прервалась серия: какие дни заморозить и какая серия вернётся
 function broken(s, today) {
   if (!s.set.start) return null;
-  const start = dnum(s.set.start), miss = [], bad = n => { const k = dstr(n); return !score(s, k).ok && !isSick(s, k) && !isFrozen(s, k); };
+  const start = dnum(s.set.start), miss = [], bad = n => { const k = dstr(n); return !counts(s, k) && !isSick(s, k) && !isFrozen(s, k); };
   let n = dnum(today) - 1;
   while (n >= start && !bad(n)) n--;
-  while (n >= start && !score(s, dstr(n)).ok) { if (bad(n)) miss.push(dstr(n)); n--; }
+  while (n >= start && !counts(s, dstr(n))) { if (bad(n)) miss.push(dstr(n)); n--; }
   if (!miss.length || n < start) return null;
   const need = {}; miss.forEach(k => need[k.slice(0, 7)] = (need[k.slice(0, 7)] || 0) + 1);
   const can = Object.keys(need).every(m => need[m] <= freezesLeft(s, m)), t = Object.assign({}, s, { frz: Object.assign({}, s.frz) });
@@ -67,6 +71,11 @@ function mark(s, k, id, on) {
   const d = s.days[k] = s.days[k] || {}, t = Math.max(Math.floor(Date.now() / 1000), Math.abs(d[id] || 0) + 1);
   d[id] = on ? t : -t;
 }
+function editHabit(s, today, id, d) {
+  const h = s.habits[id], was = (h.was || []).slice(), last = was[was.length - 1];
+  if (d.per !== h.per && h.from < today && !(last && last.to === today)) was.push({ to: today, per: h.per });
+  s.habits[id] = Object.assign({}, h, d, { u: Date.now() }, was.length ? { was } : {});
+}
 function setSick(s, today, on) {
   const u = Date.now(), open = Object.keys(s.sick).filter(i => !s.sick[i].del && !s.sick[i].to);
   if (on && !open.length) {
@@ -80,12 +89,23 @@ function setSick(s, today, on) {
     s.sick[i] = p.from >= today ? { from: p.from, to: p.from, del: true, u } : { from: p.from, to: dstr(dnum(today) - 1), u };
   }
 }
+// Настройки берём свежие, но начало серии всегда самое раннее: второе устройство не должно обнулить серию
+function mergeSet(a, b) {
+  const n = (b.u || 0) > (a.u || 0) ? b : a, o = n === a ? b : a, r = Object.assign({}, o, n);
+  if (o.start && (!n.start || o.start < n.start)) { r.start = o.start; if (!n.healthy || n.healthy === n.start) r.healthy = o.healthy; }
+  return r;
+}
 // Слияние: побеждает более свежая запись, отметки сравниваются по одной
 function merge(a, b) {
   const r = JSON.parse(JSON.stringify(Object.assign(emptyState(), a))); b = Object.assign(emptyState(), b);
-  for (const c of ['habits', 'sick', 'frz']) for (const id in b[c]) if (!r[c][id] || (b[c][id].u || 0) > (r[c][id].u || 0)) r[c][id] = b[c][id];
+  for (const c of ['habits', 'sick', 'frz']) for (const id in b[c]) {
+    const x = r[c][id], y = b[c][id]; if (!x) { r[c][id] = y; continue; }
+    const n = (y.u || 0) > (x.u || 0) ? y : x, o = n === x ? y : x;
+    // Ту же привычку выбрали на втором устройстве позже: прошлые дни остаются
+    r[c][id] = c === 'habits' && o.from < n.from ? Object.assign({}, n, { from: o.from }, o.was && !n.was ? { was: o.was } : {}) : n;
+  }
   for (const k in b.days) { const d = r.days[k] = r.days[k] || {}; for (const id in b.days[k]) if (Math.abs(b.days[k][id]) > Math.abs(d[id] || 0)) d[id] = b.days[k][id]; }
-  if ((b.set.u || 0) > (r.set.u || 0)) r.set = b.set;
+  r.set = mergeSet(r.set, b.set);
   return r;
 }
 
@@ -122,10 +142,12 @@ function tg(method, body) {
 function users() { const sh = sheet(), n = sh.getLastRow(); return n ? sh.getRange(1, 1, n, COL.state).getDisplayValues() : []; }
 function readState(row) { const t = sheet().getRange(row, COL.state + 1, 1, PARTS).getValues()[0].join(''); return t ? JSON.parse(t) : emptyState(); }
 function writeState(row, s) {
-  const t = JSON.stringify(s); if (t.length > CHUNK * PARTS) throw new Error('too big');
+  // Экранируем эмодзи и знаки, которые Таблица может испортить на стыке ячеек или принять за формулу
+  const t = JSON.stringify(s).replace(/[='+\ud800-\udfff]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4)), hm = v => /^\d\d:\d\d$/.test(v) ? v : '';
+  if (t.length > CHUNK * PARTS) throw new Error('too big');
   const sh = sheet(), out = []; for (let i = 0; i < PARTS; i++) out.push(t.slice(i * CHUNK, (i + 1) * CHUNK));
   sh.getRange(row, COL.state + 1, 1, PARTS).setNumberFormat('@').setValues([out]);
-  sh.getRange(row, COL.m + 1, 1, 2).setNumberFormat('@').setValues([[s.set.m || '', s.set.e || '']]);
+  sh.getRange(row, COL.m + 1, 1, 2).setNumberFormat('@').setValues([[hm(s.set.m), hm(s.set.e)]]);
 }
 function locked(f) { const l = LockService.getScriptLock(); l.waitLock(20000); try { const r = f(); SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); } }
 function change(chat, f) { return locked(() => { const row = users().findIndex(u => u[COL.chat] === String(chat)) + 1; if (!row) return null; const s = Object.assign(emptyState(), readState(row)); f(s); writeState(row, s); return s; }); }
@@ -162,7 +184,7 @@ function status(s, day) {
   if (h.sick) return `Болеешь ${h.sick}-й день. Отдыхай, серия в темпе (${d(t.run)}) подождёт.`;
   const b = broken(s, day), ice = b && b.can ? `\n\nСерия прервалась. Заморозка вернёт ${d(b.run)}, нужно заморозок: ${b.miss.length}.` : '';
   const left = habitsOn(s, day).filter(x => x.per === 7 && !isDone(s, day, x.id)).map(x => '• ' + x.name);
-  return `В темпе: ${d(t.run)}\nБез болезни: ${d(h.run)}\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`) + (left.length ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
+  return `В темпе: ${d(t.run)}\nБез болезни: ${d(h.run)}` + (!c.n ? '' : `\nСегодня: ${c.done} из ${c.n}` + (c.ok ? ', день засчитан' : `, до темпа ещё ${c.need - c.done}`)) + (left.length ? '\n\nОсталось:\n' + left.join('\n') : '') + ice;
 }
 function remind(u, row) {
   if (!u[COL.chat]) return;
@@ -170,8 +192,8 @@ function remind(u, row) {
   for (const [t, last, evening] of [[COL.m, COL.lastM, false], [COL.e, COL.lastE, true]]) {
     if (!u[t] || u[last] === date || at < mins(u[t]) || at > mins(u[t]) + 120) continue;
     const s = readState(row);
-    // Вечером не беспокоим, если день уже засчитан или человек болеет
-    if (!(evening && (score(s, date).ok || isSick(s, date)))) {
+    // Вечером не беспокоим, если день уже засчитан, человек болеет или ежедневных привычек нет
+    if (!(evening && (score(s, date).ok || !score(s, date).n || isSick(s, date)))) {
       const r = tg('sendMessage', { chat_id: u[COL.chat], text: (evening ? 'Ещё можно успеть, день закроется в 00:00 по Москве.\n\n' : 'Доброе утро' + (s.set.name ? ', ' + s.set.name : '') + '!\n\n') + status(s, date), reply_markup: keys(u[COL.key], s, date) });
       if (!r.ok && r.error_code !== 403) continue; // сбой связи: попробуем через минуту
     }

@@ -6,12 +6,17 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const save = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 let S = emptyState();
-try { S = merge(emptyState(), JSON.parse(load('vtempe') || '{}')); } catch (e) {}
+const stored = () => { try { return merge(emptyState(), JSON.parse(load('vtempe') || '{}')); } catch (e) { return emptyState(); } };
+S = stored();
 // Личная ссылка из бота: #k=ключ
 const hk = /^#k=(k[0-9a-f]{32})$/.exec(location.hash);
-let otherKey = false;
-if (hk) { otherKey = load('vtempe-key') && load('vtempe-key') !== hk[1]; save('vtempe-key', hk[1]); history.replaceState(null, '', location.pathname); }
-if (otherKey) S = emptyState(); // ссылка другого человека: не смешиваем данные
+const olds = () => { try { return JSON.parse(load('vtempe-old') || '[]'); } catch (e) { return []; } };
+if (hk) {
+  const was = load('vtempe-key');
+  // Другая ссылка: данные не смешиваем, прежние откладываем и отправим по прежней ссылке
+  if (was && was !== hk[1]) { save('vtempe-old', JSON.stringify([...olds(), { k: was, s: S }])); S = emptyState(); save('vtempe', null); }
+  save('vtempe-key', hk[1]); history.replaceState(null, '', location.pathname);
+}
 let key = hk ? hk[1] : load('vtempe-key');
 
 const today = () => mskDay(Date.now());
@@ -19,17 +24,31 @@ const fmt = (k, o) => new Date(dnum(k) * 864e5).toLocaleDateString('ru-RU', { ti
 const cap = s => s[0].toUpperCase() + s.slice(1);
 let T = today(), D = T, month = T.slice(0, 7), pick = new Set(), editId = null, tt, syncT, wasUp = null;
 const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3500); };
-function commit() { if (!save('vtempe', JSON.stringify(S))) toast('Браузер не даёт сохранить данные. Открой сайт не в приватном окне.'); render(); clearTimeout(syncT); syncT = setTimeout(sync, 1500); }
+function commit() { S = merge(S, stored()); if (!save('vtempe', JSON.stringify(S))) toast('Браузер не даёт сохранить данные. Открой сайт не в приватном окне.'); render(); clearTimeout(syncT); syncT = setTimeout(sync, 1500); }
 
 // Синхронизация с ботом. Без сети просто ждём следующего раза
-let busy = false;
+let busy = false, again = false;
+async function post(k, state) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
+  try { return await (await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ k, state }), signal: c.signal })).json(); } finally { clearTimeout(t); }
+}
 async function sync() {
-  if (!key || !CONFIG.api || busy) return; busy = true;
+  if (!key || !CONFIG.api) return; if (busy) { again = true; return; } busy = true;
   try {
-    const r = await (await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ k: key, state: S }) })).json();
+    const r = await post(key, S), before = JSON.stringify(S);
     if (r.err === 'nokey') { key = null; save('vtempe-key', null); toast('Бот больше не помнит эту ссылку. Данные на устройстве на месте.'); }
-    else if (r.state) { S = merge(S, r.state); save('vtempe', JSON.stringify(S)); render(); }
-  } catch (e) {} finally { busy = false; }
+    else if (r.state) {
+      S = merge(S, r.state);
+      for (const o of olds()) {
+        const q = await post(o.k, o.s); if (!q.state && q.err !== 'nokey') continue;
+        // Прежняя ссылка удалена командой /delete, а новая ещё пустая: это тот же человек
+        if (q.err === 'nokey') { if (!S.set.start) { S = merge(S, o.s); again = true; } else save('vtempe-backup', JSON.stringify(o.s)); }
+        save('vtempe-old', JSON.stringify(olds().filter(x => x.k !== o.k)));
+      }
+      if (S.set.start && $('d-first').open) $('d-first').close();
+      if (JSON.stringify(S) !== before) { save('vtempe', JSON.stringify(S)); render(); }
+    }
+  } catch (e) {} finally { busy = false; if (again) { again = false; clearTimeout(syncT); syncT = setTimeout(sync, 300); } }
 }
 
 // Сцена: солнце поднимается вместе с отметками, над горизонтом оно ровно тогда, когда день «в темпе»
@@ -59,7 +78,7 @@ function scene(tp, ti) {
 
 let shown = null;
 function render() {
-  T = today(); if (D > T) D = T;
+  const n = today(); if (n !== T) { if (D === T) { D = n; month = n.slice(0, 7); } T = n; } if (D > T) D = T; // наступил новый день
   const sc = score(S, D), te = tempo(S, T), he = health(S, T), sickD = isSick(S, D), L = habitsOn(S, D);
   $('hello').textContent = S.set.name || 'В темпе';
   $('run').textContent = te.run; $('runl').textContent = plural(te.run, 'день', 'дня', 'дней') + ' в темпе';
@@ -97,12 +116,12 @@ function render() {
   wasUp = D + sc.ok;
 }
 
-$('list').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; if (D !== today()) { render(); return toast('День закрыт, он закончился в 00:00 по Москве.'); } const id = b.dataset.h, on = !isDone(S, D, id); mark(S, D, id, on); if (on) navigator.vibrate?.(12); commit(); };
+$('list').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; if (D !== today()) { roll(); return toast('День закрыт, он закончился в 00:00 по Москве.'); } const id = b.dataset.h, on = !isDone(S, D, id); mark(S, D, id, on); if (on) navigator.vibrate?.(12); commit(); };
 $('cal').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; D = b.dataset.d; render(); $('dt').scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); };
 $('b-now').onclick = () => { D = T; month = T.slice(0, 7); render(); };
 const shift = n => { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); render(); };
 $('b-pm').onclick = () => shift(-1); $('b-nm').onclick = () => shift(1);
-$('b-sick').onclick = () => { const on = !health(S, T).sick; setSick(S, T, on); D = T; commit(); toast(on ? 'Поправляйся. Серия в темпе подождёт.' : 'С возвращением! Продолжаем серию.'); };
+$('b-sick').onclick = () => { roll(); const on = !health(S, T).sick; setSick(S, T, on); D = T; commit(); toast(on ? 'Поправляйся. Серия в темпе подождёт.' : 'С возвращением! Продолжаем серию.'); };
 $('b-ice').onclick = () => { if (restore(S, today())) { commit(); toast('Серия снова с тобой.'); } };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
@@ -121,9 +140,9 @@ function editForm(id) { editId = id; const h = id ? S.habits[id] : { name: '', n
 $('b-list').onclick = () => { drawList(); editForm(null); $('d-list').showModal(); };
 $('hl').onclick = e => { const a = e.target.closest('[data-e]'), r = e.target.closest('[data-r]');
   if (a) { editForm(a.dataset.e); $('i-h').focus(); }
-  if (r) { const h = S.habits[r.dataset.r]; S.habits[r.dataset.r] = { ...h, to: T, u: Date.now() }; editForm(null); commit(); drawList(); toast(`«${h.name}» убрана с сегодняшнего дня. Прошлые дни не изменились.`); } };
-$('f-h').onsubmit = e => { e.preventDefault(); const name = $('i-h').value.trim(); if (!name) return; const u = Date.now(), d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, u };
-  if (editId) S.habits[editId] = { ...S.habits[editId], ...d }; else { S.habits['h' + u.toString(36)] = { ...d, order: Math.max(-1, ...Object.values(S.habits).map(h => h.order)) + 1, from: T }; if (!S.set.start) S.set = { ...S.set, start: T, healthy: T, u }; }
+  if (r) { roll(); const h = S.habits[r.dataset.r]; S.habits[r.dataset.r] = { ...h, to: T, u: Date.now() }; editForm(null); commit(); drawList(); toast(`«${h.name}» убрана с сегодняшнего дня. Прошлые дни не изменились.`); } };
+$('f-h').onsubmit = e => { e.preventDefault(); roll(); const name = $('i-h').value.trim(); if (!name) return; const u = Date.now(), d = { name, note: $('i-n').value.trim(), per: +$('i-p').value, u };
+  if (editId) editHabit(S, T, editId, d); else { S.habits['h' + u.toString(36)] = { ...d, order: Math.max(-1, ...Object.values(S.habits).map(h => h.order)) + 1, from: T }; if (!S.set.start) S.set = { m: '08:30', e: '21:00', ...S.set, start: T, healthy: T, u }; }
   commit(); drawList(); editForm(null); };
 
 // Настройки
@@ -137,8 +156,13 @@ $('b-exp').onclick = () => { const a = document.createElement('a'); a.href = URL
 $('b-imp').onclick = () => $('s-file').click();
 $('s-file').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.habits || !j.days) throw 0; S = merge(S, j); $('d-set').close(); $('d-first').open && $('d-first').close(); commit(); toast('Копия загружена.'); } catch (x) { toast('Это не похоже на копию «В темпе».'); } e.target.value = ''; };
 
-const roll = () => { if (today() !== T) { const was = D === T; T = today(); if (was) { D = T; month = T.slice(0, 7); } render(); } };
+function roll() { if (today() !== T) render(); }
 setInterval(roll, 5000);
+setInterval(() => { if (!document.hidden) sync(); }, 60000); // открытый сайт сам подтягивает отметки с другого устройства
+addEventListener('online', sync);
+// Сайт открыт в двух вкладках или личную ссылку вставили в уже открытую
+addEventListener('storage', e => { if (e.key === 'vtempe' && e.newValue) { S = merge(S, stored()); render(); } if (e.key === 'vtempe-key') location.reload(); });
+addEventListener('hashchange', () => { if (/^#k=k[0-9a-f]{32}$/.test(location.hash)) location.reload(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); sync(); } });
 paint(); render();
 (async () => { await sync(); if (!S.set.start) $('d-first').showModal(); })();
